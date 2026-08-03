@@ -16,7 +16,7 @@ whole-disk index, results as you type, live updates, instant restarts. Zero depe
 [![Swift](https://img.shields.io/badge/Swift-5.9%2B-F05138?logo=swift&logoColor=white)](Package.swift)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-<img src="docs/screenshot.png" width="850" alt="Main window screenshot">
+<img src="docs/screenshot-en.png" width="850" alt="Main window screenshot">
 
 </div>
 
