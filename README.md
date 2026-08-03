@@ -179,6 +179,9 @@ Sources/ToutEstLa/
 
 ## ❓ FAQ
 
+**Does Full Disk Access survive app updates?**
+Yes — since v1.1.1. The app is signed with a stable designated requirement bound to its bundle identifier, so the TCC grant keeps matching every future build. If you granted access to v1.1.0 or earlier (whose ad-hoc signature changed with every build), fix it once: **System Settings → Privacy & Security → Full Disk Access → select ToutEstLa → remove it with −, then re-add it with ＋** and relaunch. Trade-off to know: without a paid Developer ID certificate there is no cryptographic anchor, so the grant is tied to the identifier rather than to a verified publisher — build from source or verify the release checksum if that matters to you.
+
 **Why not just use Spotlight?**
 Spotlight is built for fuzzy content and metadata search; its filename coverage is incomplete (large parts of the system are excluded by default), its syntax is limited, and freshness isn't guaranteed. This project does one thing well: finding files by name, Everything-style.
 

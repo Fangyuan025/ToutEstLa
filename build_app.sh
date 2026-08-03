@@ -33,7 +33,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleDisplayName</key><string>Tout est là</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.1.0</string>
+    <key>CFBundleShortVersionString</key><string>1.1.1</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>NSHighResolutionCapable</key><true/>
@@ -43,8 +43,12 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-echo "==> 签名(ad-hoc)…"
-codesign --force --sign - "$APP"
+# 签名要点:ad-hoc 签名默认的"指定需求"是二进制 CDHash,每次重新构建都会变,
+# 导致 TCC(完全磁盘访问等)把新版本当成陌生应用、授权失效。
+# 显式把指定需求固定为 bundle identifier,授权即可跨版本持久化。
+echo "==> 签名(ad-hoc,稳定指定需求)…"
+codesign --force --sign - --identifier com.stevenlin.toutestla \
+    --requirements '=designated => identifier "com.stevenlin.toutestla"' "$APP"
 
 echo "==> 完成: $(pwd)/$APP"
 echo "    建议拖入 /Applications,并在 系统设置 → 隐私与安全性 → 完全磁盘访问权限 中勾选它。"
