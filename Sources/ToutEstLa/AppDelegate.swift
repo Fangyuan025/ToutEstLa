@@ -25,6 +25,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             self?.buildMenu()
             self?.mainWC?.applyLanguage()
         }
+
+        if ProcessInfo.processInfo.environment["TEL_UITEST"] != nil {
+            runFullScreenUITest()
+        }
+    }
+
+    /// 自驱动 UI 冒烟测试:全屏/窗口化状态下关闭与呼出的行为(TEL_UITEST=1 时执行)
+    private func runFullScreenUITest() {
+        func at(_ sec: Double, _ block: @escaping () -> Void) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + sec, execute: block)
+        }
+        func fail(_ msg: String) {
+            print("UITEST FAIL: \(msg)")
+            exit(1)
+        }
+        at(2) { self.mainWC?.window?.toggleFullScreen(nil) }
+        at(6) {
+            guard let w = self.mainWC?.window, w.styleMask.contains(.fullScreen) else { return fail("未进入全屏") }
+            self.mainWC?.hideToBackground()   // 等价于点红叉
+        }
+        at(10) {
+            guard let w = self.mainWC?.window else { return fail("窗口丢失") }
+            if w.isVisible || w.styleMask.contains(.fullScreen) { return fail("全屏关闭后未正确隐藏(黑屏隐患)") }
+            print("UITEST: 全屏关闭 → 已退出全屏并隐藏 ✓")
+            self.showMainWindow()
+        }
+        at(15) {
+            guard let w = self.mainWC?.window, w.isVisible, w.styleMask.contains(.fullScreen) else {
+                return fail("呼出后未恢复全屏")
+            }
+            print("UITEST: 呼出 → 恢复全屏 ✓")
+            w.toggleFullScreen(nil)           // 手动退回窗口化
+        }
+        at(19) {
+            guard let w = self.mainWC?.window, !w.styleMask.contains(.fullScreen) else { return fail("未退出全屏") }
+            self.mainWC?.hideToBackground()   // 窗口化下点红叉
+        }
+        at(21) {
+            guard let w = self.mainWC?.window, !w.isVisible else { return fail("窗口化关闭后未隐藏") }
+            self.showMainWindow()
+        }
+        at(23) {
+            guard let w = self.mainWC?.window, w.isVisible, !w.styleMask.contains(.fullScreen) else {
+                return fail("窗口化呼出后状态错误")
+            }
+            print("UITEST: 窗口化关闭/呼出 → 保持窗口化 ✓")
+            print("UITEST PASS")
+            exit(0)
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -39,14 +88,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func showMainWindow() {
-        mainWC?.showWindow(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        mainWC?.window?.makeKeyAndOrderFront(nil)
+        mainWC?.present()
     }
 
     func toggleWindow() {
         if NSApp.isActive, let w = mainWC?.window, w.isVisible {
-            NSApp.hide(nil)
+            mainWC?.hideToBackground()
         } else {
             showMainWindow()
             if let sf = mainWC?.searchField {

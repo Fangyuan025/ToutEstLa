@@ -594,8 +594,44 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
         alert.runModal()
     }
 
+    // MARK: - 隐藏/呼出(保持索引常驻,同 Everything)
+
+    private var wasFullScreen = false
+    private var hideAfterExitFullScreen = false
+
+    /// 隐藏窗口。全屏时必须先退出全屏再隐藏,否则会留下空的全屏 Space(黑屏);
+    /// 同时记住全屏状态,下次呼出时恢复。
+    func hideToBackground() {
+        guard let w = window else { return }
+        if w.styleMask.contains(.fullScreen) {
+            wasFullScreen = true
+            hideAfterExitFullScreen = true
+            w.toggleFullScreen(nil)   // 退出动画结束后在 windowDidExitFullScreen 里隐藏
+        } else {
+            wasFullScreen = false
+            w.orderOut(nil)
+        }
+    }
+
+    /// 呼出窗口,并恢复隐藏前的全屏/窗口状态
+    func present() {
+        showWindow(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
+        if wasFullScreen, let w = window, !w.styleMask.contains(.fullScreen) {
+            w.toggleFullScreen(nil)
+        }
+    }
+
+    func windowDidExitFullScreen(_ notification: Notification) {
+        if hideAfterExitFullScreen {
+            hideAfterExitFullScreen = false
+            window?.orderOut(nil)
+        }
+    }
+
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        sender.orderOut(nil)
-        return false   // 隐藏而非退出,保持索引常驻(同 Everything)
+        hideToBackground()
+        return false   // 隐藏而非退出
     }
 }
