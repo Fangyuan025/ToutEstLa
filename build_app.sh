@@ -3,8 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-echo "==> 编译 release 版本…"
-swift build -c release
+echo "==> 编译 release 版本(Universal:arm64 + x86_64)…"
+swift build -c release --arch arm64 --arch x86_64
+BIN=".build/apple/Products/Release/ToutEstLa"
 
 APP="ToutEstLa.app"
 rm -rf "$APP"
@@ -19,7 +20,7 @@ if [ ! -f "scripts/AppIcon.icns" ]; then
 fi
 cp scripts/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
-cp .build/release/ToutEstLa "$APP/Contents/MacOS/ToutEstLa"
+cp "$BIN" "$APP/Contents/MacOS/ToutEstLa"
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
