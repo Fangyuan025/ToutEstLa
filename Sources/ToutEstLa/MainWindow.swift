@@ -26,7 +26,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
     let statusLabel = NSTextField(labelWithString: "")
     let progress = NSProgressIndicator()
     let fdaBanner = NSView()
-    let fdaLabel = NSTextField(labelWithString: "未授予“完全磁盘访问权限”,部分系统与隐私目录不会被索引。")
+    let fdaLabel = NSTextField(labelWithString: "")
+    let fdaButton = NSButton(title: "", target: nil, action: nil)
 
     // 当前展示的数据(快照 + 结果,渲染时无需碰活索引)
     var snap: IndexSnapshot?
@@ -79,7 +80,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
 
         // 搜索框
         searchField.translatesAutoresizingMaskIntoConstraints = false
-        searchField.placeholderString = "搜索全部文件与文件夹(支持 Everything 语法)"
+        searchField.placeholderString = S.searchPlaceholder
         searchField.delegate = self
         searchField.sendsWholeSearchString = false
         searchField.font = NSFont.systemFont(ofSize: 15)
@@ -99,7 +100,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
         fdaBanner.layer?.backgroundColor = NSColor.systemYellow.withAlphaComponent(0.18).cgColor
         fdaLabel.translatesAutoresizingMaskIntoConstraints = false
         fdaLabel.font = NSFont.systemFont(ofSize: 12)
-        let fdaButton = NSButton(title: "打开系统设置…", target: self, action: #selector(openFDASettings))
+        fdaLabel.stringValue = S.fdaBanner
+        fdaButton.title = S.fdaOpenSettings
+        fdaButton.target = self
+        fdaButton.action = #selector(openFDASettings)
         fdaButton.translatesAutoresizingMaskIntoConstraints = false
         fdaButton.bezelStyle = .rounded
         fdaButton.controlSize = .small
@@ -124,10 +128,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
             }
             return col
         }
-        tableView.addTableColumn(makeColumn("name", "名称", 320))
-        tableView.addTableColumn(makeColumn("path", "路径", 380))
-        tableView.addTableColumn(makeColumn("size", "大小", 90))
-        tableView.addTableColumn(makeColumn("mtime", "修改日期", 140))
+        tableView.addTableColumn(makeColumn("name", S.colName, 320))
+        tableView.addTableColumn(makeColumn("path", S.colPath, 380))
+        tableView.addTableColumn(makeColumn("size", S.colSize, 90))
+        tableView.addTableColumn(makeColumn("mtime", S.colDate, 140))
         tableView.dataSource = self
         tableView.delegate = self
         tableView.rowHeight = 20
@@ -139,18 +143,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
         tableView.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         tableView.sortDescriptors = [NSSortDescriptor(key: "name", ascending: true)]
 
-        // 右键菜单
-        let menu = NSMenu()
-        menu.addItem(withTitle: "打开", action: #selector(openSelection), keyEquivalent: "")
-        menu.addItem(withTitle: "在 Finder 中显示", action: #selector(revealSelection), keyEquivalent: "")
-        menu.addItem(NSMenuItem.separator())
-        menu.addItem(withTitle: "拷贝", action: #selector(copyFiles), keyEquivalent: "")
-        menu.addItem(withTitle: "复制完整路径", action: #selector(copyPaths), keyEquivalent: "")
-        menu.addItem(withTitle: "复制名称", action: #selector(copyNames), keyEquivalent: "")
-        menu.addItem(NSMenuItem.separator())
-        menu.addItem(withTitle: "移到废纸篓", action: #selector(trashSelection), keyEquivalent: "")
-        for item in menu.items { item.target = self }
-        tableView.menu = menu
+        rebuildContextMenu()
 
         let scroll = NSScrollView()
         scroll.translatesAutoresizingMaskIntoConstraints = false
@@ -181,7 +174,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
             searchField.trailingAnchor.constraint(equalTo: filterPopup.leadingAnchor, constant: -8),
             filterPopup.centerYAnchor.constraint(equalTo: searchField.centerYAnchor),
             filterPopup.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
-            filterPopup.widthAnchor.constraint(equalToConstant: 96),
+            filterPopup.widthAnchor.constraint(equalToConstant: 120),
 
             fdaBanner.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 8),
             fdaBanner.leadingAnchor.constraint(equalTo: content.leadingAnchor),
@@ -201,6 +194,41 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
         ])
 
         window?.initialFirstResponder = searchField
+    }
+
+    private func rebuildContextMenu() {
+        let menu = NSMenu()
+        menu.addItem(withTitle: S.open, action: #selector(openSelection), keyEquivalent: "")
+        menu.addItem(withTitle: S.revealInFinder, action: #selector(revealSelection), keyEquivalent: "")
+        menu.addItem(NSMenuItem.separator())
+        menu.addItem(withTitle: S.copy, action: #selector(copyFiles), keyEquivalent: "")
+        menu.addItem(withTitle: S.copyFullPath, action: #selector(copyPaths), keyEquivalent: "")
+        menu.addItem(withTitle: S.copyName, action: #selector(copyNames), keyEquivalent: "")
+        menu.addItem(NSMenuItem.separator())
+        menu.addItem(withTitle: S.moveToTrash, action: #selector(trashSelection), keyEquivalent: "")
+        for item in menu.items { item.target = self }
+        tableView.menu = menu
+    }
+
+    /// 语言切换后即时刷新所有可见文案
+    func applyLanguage() {
+        searchField.placeholderString = S.searchPlaceholder
+        fdaLabel.stringValue = S.fdaBanner
+        fdaButton.title = S.fdaOpenSettings
+        for col in tableView.tableColumns {
+            switch col.identifier.rawValue {
+            case "name": col.title = S.colName
+            case "path": col.title = S.colPath
+            case "size": col.title = S.colSize
+            case "mtime": col.title = S.colDate
+            default: break
+            }
+        }
+        for item in filterPopup.itemArray {
+            if let f = item.representedObject as? TypeFilter { item.title = f.displayName }
+        }
+        rebuildContextMenu()
+        updateStatus()
     }
 
     private func observeIndex() {
@@ -303,7 +331,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
     private func updateStatusScanning() {
         let n = AppState.shared.index.count
         let ns = Self.numberFormatter.string(from: NSNumber(value: n)) ?? "\(n)"
-        statusLabel.stringValue = "正在建立索引… 已收录 \(ns) 项"
+        statusLabel.stringValue = S.statusIndexing(ns)
     }
 
     private func updateStatus() {
@@ -313,15 +341,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
         }
         let total = Self.numberFormatter.string(from: NSNumber(value: stats.totalObjects)) ?? ""
         let found = Self.numberFormatter.string(from: NSNumber(value: stats.resultCount)) ?? ""
-        var s = "\(total) 个对象"
+        var s = S.statusObjects(total)
         if !searchField.stringValue.isEmpty || currentFilter != .everything {
-            s += " — 匹配 \(found) 项,用时 \(String(format: "%.1f", stats.elapsedMs)) 毫秒"
+            s += S.statusMatched(found, String(format: "%.1f", stats.elapsedMs))
         } else {
-            s += " — \(found) 项"
+            s += S.statusItems(found)
         }
         let dur = AppState.shared.lastScanDuration
         if dur > 0 {
-            s += "(索引耗时 \(String(format: "%.0f", dur)) 秒)"
+            s += S.statusIndexTime(String(format: "%.0f", dur))
         }
         statusLabel.stringValue = s
     }
@@ -488,10 +516,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
         guard !entries.isEmpty else { return }
 
         let alert = NSAlert()
-        alert.messageText = "移到废纸篓"
-        alert.informativeText = "确定把选中的 \(entries.count) 项移到废纸篓吗?"
-        alert.addButton(withTitle: "移到废纸篓")
-        alert.addButton(withTitle: "取消")
+        alert.messageText = S.trashConfirmTitle
+        alert.informativeText = S.trashConfirmMessage(entries.count)
+        alert.addButton(withTitle: S.trashConfirmOK)
+        alert.addButton(withTitle: S.cancel)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
 
         var failed = 0
@@ -508,8 +536,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
         if failed > 0 {
             let fa = NSAlert()
             fa.alertStyle = .warning
-            fa.messageText = "部分项目未能移到废纸篓"
-            fa.informativeText = "\(failed) 项删除失败(可能无权限或文件已被移动)。"
+            fa.messageText = S.trashFailedTitle
+            fa.informativeText = S.trashFailedMessage(failed)
             fa.runModal()
         }
     }
@@ -530,10 +558,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
         guard let snap = snap else { return }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.commaSeparatedText, .plainText]
-        panel.nameFieldStringValue = "搜索结果.csv"
+        panel.nameFieldStringValue = S.exportDefaultName
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let isCSV = url.pathExtension.lowercased() == "csv"
-        var out = isCSV ? "名称,路径,大小,修改日期\n" : ""
+        var out = isCSV ? S.exportCSVHeader + "\n" : ""
         let localResults = results
         for idx in localResults {
             let name = snap.nameString(idx)
@@ -559,14 +587,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
             if s.flags[i] & EFlag.dir != 0 { dirs += 1 } else { files += 1 }
         }
         let nf = Self.numberFormatter
+        func fmt(_ n: Int) -> String { nf.string(from: NSNumber(value: n)) ?? "\(n)" }
         let alert = NSAlert()
-        alert.messageText = "索引统计"
-        alert.informativeText = """
-            文件:\(nf.string(from: NSNumber(value: files)) ?? "")
-            文件夹:\(nf.string(from: NSNumber(value: dirs)) ?? "")
-            对象总数:\(nf.string(from: NSNumber(value: files + dirs)) ?? "")
-            无权限目录:\(nf.string(from: NSNumber(value: AppState.shared.deniedDirs)) ?? "")
-            """
+        alert.messageText = S.statsTitle
+        alert.informativeText = S.statsBody(fmt(files), fmt(dirs), fmt(files + dirs), fmt(AppState.shared.deniedDirs))
         alert.runModal()
     }
 

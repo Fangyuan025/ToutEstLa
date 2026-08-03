@@ -29,7 +29,8 @@ whole-disk index, results as you type, live updates, instant restarts. Zero depe
 - **Live updates** — an FSEvents file-level stream keeps the index current; creations, deletions and renames show up in the results within a second
 - **Instant restarts** — the index is persisted together with an FSEvents event ID; on relaunch it is loaded and the event gap replayed, so nothing is ever missed and nothing is rescanned
 - **Full Everything search syntax** — AND/OR/NOT, phrases, grouping, wildcards, `ext:` `size:` `dm:` `dc:` `path:` `regex:` `case:` `ww:` `parent:` `infolder:` `empty:` and more
-- **Native experience** — AppKit UI, type filters, sortable columns, context menu, drag & drop to Finder, CSV export, global `⌥Space` summon, localized interface
+- **Native experience** — AppKit UI, type filters, sortable columns, context menu, drag & drop to Finder, CSV export, global `⌥Space` summon
+- **Follows your system language** — English by default, Simplified Chinese on zh-Hans systems; switchable anytime in Settings (Follow System / 简体中文 / English) with instant effect
 - **Featherweight** — the app is under 1 MB; a 500k-entry index costs about 40 MB of memory
 
 ## 📦 Installation

@@ -12,16 +12,7 @@ enum TypeFilter: String, CaseIterable {
     case video
 
     var displayName: String {
-        switch self {
-        case .everything: return "全部"
-        case .audio: return "音频"
-        case .compressed: return "压缩包"
-        case .document: return "文档"
-        case .executable: return "可执行"
-        case .folder: return "文件夹"
-        case .picture: return "图片"
-        case .video: return "视频"
-        }
+        S.filterNames[self] ?? rawValue
     }
 
     var extensions: [String] {

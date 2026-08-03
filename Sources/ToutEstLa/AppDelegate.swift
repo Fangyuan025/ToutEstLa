@@ -19,6 +19,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if Prefs.hotkeyEnabled {
             hotKey = GlobalHotKey { [weak self] in self?.toggleWindow() }
         }
+
+        NotificationCenter.default.addObserver(forName: .telLanguageChanged, object: nil, queue: .main) {
+            [weak self] _ in
+            self?.buildMenu()
+            self?.mainWC?.applyLanguage()
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -60,70 +66,70 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         mainMenu.addItem(appItem)
         let appMenu = NSMenu()
         appItem.submenu = appMenu
-        appMenu.addItem(withTitle: "关于 Tout est là", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(withTitle: S.menuAbout, action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(NSMenuItem.separator())
-        let prefsItem = NSMenuItem(title: "设置…", action: #selector(showPrefs), keyEquivalent: ",")
+        let prefsItem = NSMenuItem(title: S.menuSettings, action: #selector(showPrefs), keyEquivalent: ",")
         prefsItem.target = self
         appMenu.addItem(prefsItem)
         appMenu.addItem(NSMenuItem.separator())
-        appMenu.addItem(withTitle: "隐藏 Tout est là", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        appMenu.addItem(withTitle: "退出 Tout est là", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: S.menuHide, action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(withTitle: S.menuQuit, action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
         // 文件
         let fileItem = NSMenuItem()
         mainMenu.addItem(fileItem)
-        let fileMenu = NSMenu(title: "文件")
+        let fileMenu = NSMenu(title: S.menuFile)
         fileItem.submenu = fileMenu
-        fileMenu.addItem(mk("打开", #selector(MainWindowController.openSelection(_:)), "o"))
-        fileMenu.addItem(mk("在 Finder 中显示", #selector(MainWindowController.revealSelection(_:)), "\r"))
+        fileMenu.addItem(mk(S.open, #selector(MainWindowController.openSelection(_:)), "o"))
+        fileMenu.addItem(mk(S.revealInFinder, #selector(MainWindowController.revealSelection(_:)), "\r"))
         fileMenu.items.last?.keyEquivalentModifierMask = [.command]
         fileMenu.addItem(NSMenuItem.separator())
-        fileMenu.addItem(mk("导出搜索结果…", #selector(MainWindowController.exportResults(_:)), "e"))
+        fileMenu.addItem(mk(S.menuExport, #selector(MainWindowController.exportResults(_:)), "e"))
         fileMenu.addItem(NSMenuItem.separator())
-        fileMenu.addItem(mk("移到废纸篓", #selector(MainWindowController.trashSelection(_:)), "\u{8}"))
+        fileMenu.addItem(mk(S.moveToTrash, #selector(MainWindowController.trashSelection(_:)), "\u{8}"))
         fileMenu.addItem(NSMenuItem.separator())
-        fileMenu.addItem(withTitle: "关闭窗口", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        fileMenu.addItem(withTitle: S.menuCloseWindow, action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
 
         // 编辑
         let editItem = NSMenuItem()
         mainMenu.addItem(editItem)
-        let editMenu = NSMenu(title: "编辑")
+        let editMenu = NSMenu(title: S.menuEdit)
         editItem.submenu = editMenu
-        editMenu.addItem(withTitle: "撤销", action: Selector(("undo:")), keyEquivalent: "z")
-        editMenu.addItem(withTitle: "重做", action: Selector(("redo:")), keyEquivalent: "Z")
+        editMenu.addItem(withTitle: S.menuUndo, action: Selector(("undo:")), keyEquivalent: "z")
+        editMenu.addItem(withTitle: S.menuRedo, action: Selector(("redo:")), keyEquivalent: "Z")
         editMenu.addItem(NSMenuItem.separator())
-        editMenu.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        editMenu.addItem(withTitle: "拷贝", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        editMenu.addItem(mk("复制完整路径", #selector(MainWindowController.copyPaths(_:)), "C"))
-        editMenu.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        editMenu.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editMenu.addItem(withTitle: S.menuCut, action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: S.menuCopy, action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(mk(S.copyFullPath, #selector(MainWindowController.copyPaths(_:)), "C"))
+        editMenu.addItem(withTitle: S.menuPaste, action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: S.menuSelectAll, action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         editMenu.addItem(NSMenuItem.separator())
-        editMenu.addItem(mk("查找", #selector(MainWindowController.focusSearch(_:)), "f"))
+        editMenu.addItem(mk(S.menuFind, #selector(MainWindowController.focusSearch(_:)), "f"))
 
         // 搜索
         let searchItem = NSMenuItem()
         mainMenu.addItem(searchItem)
-        let searchMenu = NSMenu(title: "搜索")
+        let searchMenu = NSMenu(title: S.menuSearch)
         searchItem.submenu = searchMenu
-        searchMenu.addItem(mkSelf("区分大小写", #selector(toggleMatchCase), "i"))
-        searchMenu.addItem(mkSelf("全字匹配", #selector(toggleWholeWord), "b"))
-        searchMenu.addItem(mkSelf("匹配路径", #selector(toggleMatchPath), "u"))
-        searchMenu.addItem(mkSelf("正则表达式", #selector(toggleRegex), "r"))
+        searchMenu.addItem(mkSelf(S.menuMatchCase, #selector(toggleMatchCase), "i"))
+        searchMenu.addItem(mkSelf(S.menuWholeWord, #selector(toggleWholeWord), "b"))
+        searchMenu.addItem(mkSelf(S.menuMatchPath, #selector(toggleMatchPath), "u"))
+        searchMenu.addItem(mkSelf(S.menuRegex, #selector(toggleRegex), "r"))
 
         // 索引
         let indexItem = NSMenuItem()
         mainMenu.addItem(indexItem)
-        let indexMenu = NSMenu(title: "索引")
+        let indexMenu = NSMenu(title: S.menuIndex)
         indexItem.submenu = indexMenu
-        indexMenu.addItem(mkSelf("重建索引", #selector(rebuildIndex), ""))
-        indexMenu.addItem(mk("索引统计…", #selector(MainWindowController.showStatistics(_:)), ""))
+        indexMenu.addItem(mkSelf(S.menuRebuildIndex, #selector(rebuildIndex), ""))
+        indexMenu.addItem(mk(S.menuStats, #selector(MainWindowController.showStatistics(_:)), ""))
 
         // 帮助
         let helpItem = NSMenuItem()
         mainMenu.addItem(helpItem)
-        let helpMenu = NSMenu(title: "帮助")
+        let helpMenu = NSMenu(title: S.menuHelp)
         helpItem.submenu = helpMenu
-        helpMenu.addItem(mkSelf("搜索语法帮助", #selector(showHelp), "?"))
+        helpMenu.addItem(mkSelf(S.menuSyntaxHelp, #selector(showHelp), "?"))
 
         NSApp.mainMenu = mainMenu
     }

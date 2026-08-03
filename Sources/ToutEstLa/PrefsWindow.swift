@@ -1,23 +1,39 @@
 import AppKit
 
 final class PrefsWindowController: NSWindowController, NSTableViewDataSource {
-    private let hotkeyCheck = NSButton(checkboxWithTitle: "启用全局热键 ⌥ + 空格 呼出窗口(需重启应用生效)", target: nil, action: nil)
-    private let externalCheck = NSButton(checkboxWithTitle: "索引外置卷(/Volumes 下的磁盘)", target: nil, action: nil)
+    private let langLabel = NSTextField(labelWithString: "")
+    private let langPopup = NSPopUpButton()
+    private let hotkeyCheck = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let externalCheck = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let excludesLabel = NSTextField(labelWithString: "")
     private let excludesTable = NSTableView()
+    private let addBtn = NSButton(title: "", target: nil, action: nil)
+    private let removeBtn = NSButton(title: "", target: nil, action: nil)
+    private let rebuildBtn = NSButton(title: "", target: nil, action: nil)
+    private let note = NSTextField(wrappingLabelWithString: "")
     private var excludes: [String] = Prefs.userExcludes
 
     convenience init() {
-        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 420),
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: 470),
                            styleMask: [.titled, .closable],
                            backing: .buffered, defer: false)
-        win.title = "设置"
         win.center()
         self.init(window: win)
         buildUI()
+        applyLanguage()
+        NotificationCenter.default.addObserver(forName: .telLanguageChanged, object: nil, queue: .main) {
+            [weak self] _ in
+            self?.applyLanguage()
+        }
     }
 
     private func buildUI() {
         guard let content = window?.contentView else { return }
+
+        langLabel.translatesAutoresizingMaskIntoConstraints = false
+        langPopup.translatesAutoresizingMaskIntoConstraints = false
+        langPopup.target = self
+        langPopup.action = #selector(languageChanged)
 
         hotkeyCheck.translatesAutoresizingMaskIntoConstraints = false
         hotkeyCheck.state = Prefs.hotkeyEnabled ? .on : .off
@@ -29,12 +45,10 @@ final class PrefsWindowController: NSWindowController, NSTableViewDataSource {
         externalCheck.target = self
         externalCheck.action = #selector(externalToggled)
 
-        let excludesLabel = NSTextField(labelWithString: "排除下列文件夹(不参与索引):")
         excludesLabel.translatesAutoresizingMaskIntoConstraints = false
 
         let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("path"))
-        col.title = "路径"
-        col.width = 400
+        col.width = 420
         excludesTable.addTableColumn(col)
         excludesTable.dataSource = self
         excludesTable.headerView = nil
@@ -46,38 +60,47 @@ final class PrefsWindowController: NSWindowController, NSTableViewDataSource {
         scroll.hasVerticalScroller = true
         scroll.borderType = .bezelBorder
 
-        let addBtn = NSButton(title: "＋ 添加…", target: self, action: #selector(addExclude))
         addBtn.translatesAutoresizingMaskIntoConstraints = false
-        let removeBtn = NSButton(title: "－ 移除", target: self, action: #selector(removeExclude))
+        addBtn.target = self
+        addBtn.action = #selector(addExclude)
         removeBtn.translatesAutoresizingMaskIntoConstraints = false
+        removeBtn.target = self
+        removeBtn.action = #selector(removeExclude)
 
-        let rebuildBtn = NSButton(title: "应用并重建索引", target: self, action: #selector(applyAndRebuild))
         rebuildBtn.translatesAutoresizingMaskIntoConstraints = false
+        rebuildBtn.target = self
+        rebuildBtn.action = #selector(applyAndRebuild)
         rebuildBtn.keyEquivalent = "\r"
 
-        let note = NSTextField(wrappingLabelWithString: "提示:更改外置卷或排除项后需重建索引才会生效。")
         note.translatesAutoresizingMaskIntoConstraints = false
         note.font = NSFont.systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
 
-        for v in [hotkeyCheck, externalCheck, excludesLabel, scroll, addBtn, removeBtn, rebuildBtn, note] {
+        for v in [langLabel, langPopup, hotkeyCheck, externalCheck, excludesLabel,
+                  scroll, addBtn, removeBtn, rebuildBtn, note] {
             content.addSubview(v)
         }
 
         NSLayoutConstraint.activate([
-            hotkeyCheck.topAnchor.constraint(equalTo: content.topAnchor, constant: 16),
-            hotkeyCheck.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
+            langLabel.topAnchor.constraint(equalTo: content.topAnchor, constant: 18),
+            langLabel.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
+            langPopup.centerYAnchor.constraint(equalTo: langLabel.centerYAnchor),
+            langPopup.leadingAnchor.constraint(equalTo: langLabel.trailingAnchor, constant: 8),
+            langPopup.widthAnchor.constraint(equalToConstant: 160),
+
+            hotkeyCheck.topAnchor.constraint(equalTo: langLabel.bottomAnchor, constant: 14),
+            hotkeyCheck.leadingAnchor.constraint(equalTo: langLabel.leadingAnchor),
 
             externalCheck.topAnchor.constraint(equalTo: hotkeyCheck.bottomAnchor, constant: 10),
-            externalCheck.leadingAnchor.constraint(equalTo: hotkeyCheck.leadingAnchor),
+            externalCheck.leadingAnchor.constraint(equalTo: langLabel.leadingAnchor),
 
             excludesLabel.topAnchor.constraint(equalTo: externalCheck.bottomAnchor, constant: 18),
-            excludesLabel.leadingAnchor.constraint(equalTo: hotkeyCheck.leadingAnchor),
+            excludesLabel.leadingAnchor.constraint(equalTo: langLabel.leadingAnchor),
 
             scroll.topAnchor.constraint(equalTo: excludesLabel.bottomAnchor, constant: 6),
             scroll.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
             scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
-            scroll.heightAnchor.constraint(equalToConstant: 160),
+            scroll.heightAnchor.constraint(equalToConstant: 150),
 
             addBtn.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 8),
             addBtn.leadingAnchor.constraint(equalTo: scroll.leadingAnchor),
@@ -92,6 +115,36 @@ final class PrefsWindowController: NSWindowController, NSTableViewDataSource {
             rebuildBtn.trailingAnchor.constraint(equalTo: scroll.trailingAnchor),
             rebuildBtn.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -16),
         ])
+    }
+
+    /// 刷新本窗口所有文案(初始及语言切换时)
+    private func applyLanguage() {
+        window?.title = S.prefsTitle
+        langLabel.stringValue = S.prefsLanguage
+        hotkeyCheck.title = S.prefsHotkey
+        externalCheck.title = S.prefsExternal
+        excludesLabel.stringValue = S.prefsExcludes
+        addBtn.title = S.prefsAdd
+        removeBtn.title = S.prefsRemove
+        rebuildBtn.title = S.prefsApplyRebuild
+        note.stringValue = S.prefsNote
+
+        langPopup.removeAllItems()
+        langPopup.addItem(withTitle: S.prefsLangSystem)
+        langPopup.lastItem?.representedObject = AppLanguage.system
+        langPopup.addItem(withTitle: "简体中文")
+        langPopup.lastItem?.representedObject = AppLanguage.zhHans
+        langPopup.addItem(withTitle: "English")
+        langPopup.lastItem?.representedObject = AppLanguage.en
+        for item in langPopup.itemArray where (item.representedObject as? AppLanguage) == L10n.preference {
+            langPopup.select(item)
+        }
+    }
+
+    @objc private func languageChanged() {
+        guard let lang = langPopup.selectedItem?.representedObject as? AppLanguage else { return }
+        L10n.preference = lang
+        L10n.apply()
     }
 
     @objc private func hotkeyToggled() {
@@ -138,66 +191,35 @@ final class PrefsWindowController: NSWindowController, NSTableViewDataSource {
 }
 
 final class HelpWindowController: NSWindowController {
+    private let textView = NSTextView()
+
     convenience init() {
         let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 620),
                            styleMask: [.titled, .closable, .resizable],
                            backing: .buffered, defer: false)
-        win.title = "搜索语法帮助"
         win.center()
         self.init(window: win)
-
-        let text = """
-        基本语法(与 Everything 一致)
-        ─────────────────────────────
-        空格            AND:所有词都要匹配        报告 2024
-        |               OR:任一匹配                jpg|png
-        !               NOT:排除                   安装包 !dmg
-        " "             精确短语(含空格)          "project plan"
-        < >  或 ( )     分组                        <jpg|png> 截图
-        *  ?            通配符(匹配整个名字)      *.swift    IMG_????.jpg
-
-        函数与修饰符
-        ─────────────────────────────
-        ext:jpg;png     按扩展名(分号分隔多个)
-        size:>10mb      大小:> < >= <= = 与区间 size:1mb..10mb
-                        也支持 empty/tiny/small/medium/large/huge/gigantic
-        dm:today        修改日期:today/yesterday/thisweek/lastweek/
-                        thismonth/lastmonth/thisyear/lastyear/2024/2024-06/
-                        2024-06-15,支持 > < 与区间 dm:2024-01..2024-06
-        dc:…            创建日期,取值同上
-        file:           只匹配文件      file:报告
-        folder:         只匹配文件夹    folder:项目
-        empty:          空文件夹
-        path:关键词     在完整路径中匹配(含 / 的词自动按路径匹配)
-        parent:/某目录  仅该目录的直接子项
-        infolder:/某目录 该目录下所有层级
-        case:词         区分大小写      case:README
-        ww:词           全字匹配        ww:log
-        regex:模式      正则表达式      regex:^IMG_\\d+
-
-        组合示例
-        ─────────────────────────────
-        ext:mp4 size:>100mb dm:thisyear     今年修改的大视频
-        infolder:/Users 报告 ext:pdf;docx   用户目录下的报告文档
-        regex:\\d{4}-\\d{2}-\\d{2} ext:log    文件名含日期的日志
-
-        快捷键
-        ─────────────────────────────
-        ⌥空格   全局呼出/隐藏窗口          ⌘F      聚焦搜索框
-        回车     打开选中项                 ⌘回车   在 Finder 中显示
-        ⌘I/⌘B/⌘U/⌘R  切换 大小写/全字/路径/正则
-        """
 
         let scroll = NSScrollView(frame: win.contentView!.bounds)
         scroll.autoresizingMask = [.width, .height]
         scroll.hasVerticalScroller = true
-        let tv = NSTextView(frame: scroll.bounds)
-        tv.isEditable = false
-        tv.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
-        tv.string = text
-        tv.textContainerInset = NSSize(width: 16, height: 16)
-        tv.autoresizingMask = [.width]
-        scroll.documentView = tv
+        textView.frame = scroll.bounds
+        textView.isEditable = false
+        textView.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+        textView.textContainerInset = NSSize(width: 16, height: 16)
+        textView.autoresizingMask = [.width]
+        scroll.documentView = textView
         win.contentView?.addSubview(scroll)
+
+        applyLanguage()
+        NotificationCenter.default.addObserver(forName: .telLanguageChanged, object: nil, queue: .main) {
+            [weak self] _ in
+            self?.applyLanguage()
+        }
+    }
+
+    private func applyLanguage() {
+        window?.title = S.helpTitle
+        textView.string = S.helpText
     }
 }
