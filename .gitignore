@@ -1,0 +1,7 @@
+.build/
+.DS_Store
+*.log
+ToutEstLa.app/
+scripts/AppIcon.icns
+scripts/AppIcon.iconset/
+*.zip
