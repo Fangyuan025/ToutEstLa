@@ -26,8 +26,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             self?.mainWC?.applyLanguage()
         }
 
-        if ProcessInfo.processInfo.environment["TEL_UITEST"] != nil {
-            runFullScreenUITest()
+        if let mode = ProcessInfo.processInfo.environment["TEL_UITEST"] {
+            if mode == "about" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.showAbout() }
+            } else {
+                runFullScreenUITest()
+            }
         }
     }
 
@@ -113,7 +117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         mainMenu.addItem(appItem)
         let appMenu = NSMenu()
         appItem.submenu = appMenu
-        appMenu.addItem(withTitle: S.menuAbout, action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(mkSelf(S.menuAbout, #selector(showAbout), ""))
         appMenu.addItem(NSMenuItem.separator())
         let prefsItem = NSMenuItem(title: S.menuSettings, action: #selector(showPrefs), keyEquivalent: ",")
         prefsItem.target = self
@@ -215,6 +219,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc func rebuildIndex() {
         AppState.shared.rebuild()
+    }
+
+    /// 自定义关于面板:标语与版权跟随应用语言,附仓库链接
+    @objc func showAbout() {
+        let credits = NSMutableAttributedString(
+            string: S.aboutTagline + "\n",
+            attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor])
+        credits.append(NSAttributedString(
+            string: "github.com/Fangyuan025/ToutEstLa",
+            attributes: [.link: URL(string: "https://github.com/Fangyuan025/ToutEstLa")!,
+                         .font: NSFont.systemFont(ofSize: 11)]))
+        let para = NSMutableParagraphStyle()
+        para.alignment = .center
+        credits.addAttribute(.paragraphStyle, value: para, range: NSRange(location: 0, length: credits.length))
+        NSApp.orderFrontStandardAboutPanel(options: [
+            .credits: credits,
+            NSApplication.AboutPanelOptionKey(rawValue: "Copyright"): S.aboutCopyright,
+        ])
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     @objc func showPrefs() {

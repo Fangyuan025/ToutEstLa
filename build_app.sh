@@ -33,12 +33,12 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleDisplayName</key><string>Tout est là</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.1.2</string>
+    <key>CFBundleShortVersionString</key><string>1.1.3</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
-    <key>NSHumanReadableCopyright</key><string>本地构建,仅供个人使用</string>
+    <key>NSHumanReadableCopyright</key><string>MIT License © 2026 Fangyuan Lin</string>
 </dict>
 </plist>
 PLIST

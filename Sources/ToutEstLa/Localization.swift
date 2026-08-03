@@ -121,6 +121,10 @@ struct Strings {
     let helpTitle: String
     let helpText: String
 
+    // 关于面板
+    let aboutTagline: String
+    let aboutCopyright: String
+
     // MARK: - 简体中文
 
     static let zh = Strings(
@@ -219,7 +223,9 @@ struct Strings {
         ⌥空格   全局呼出/隐藏窗口          ⌘F      聚焦搜索框
         回车     打开选中项                 ⌘回车   在 Finder 中显示
         ⌘I/⌘B/⌘U/⌘R  切换 大小写/全字/路径/正则
-        """
+        """,
+        aboutTagline: "macOS 原生的 Everything —— 全盘文件即时搜索",
+        aboutCopyright: "MIT 许可证 © 2026 Fangyuan Lin"
     )
 
     // MARK: - English
@@ -320,6 +326,8 @@ struct Strings {
         ⌥Space   summon/hide window         ⌘F       focus the search field
         Return   open selection             ⌘Return  reveal in Finder
         ⌘I/⌘B/⌘U/⌘R  toggle case/whole word/path/regex
-        """
+        """,
+        aboutTagline: "Everything-style instant file search for macOS",
+        aboutCopyright: "MIT License © 2026 Fangyuan Lin"
     )
 }
