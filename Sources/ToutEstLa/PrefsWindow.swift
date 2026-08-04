@@ -117,7 +117,7 @@ final class PrefsWindowController: NSWindowController, NSTableViewDataSource {
         ])
     }
 
-    /// 刷新本窗口所有文案(初始及语言切换时)
+    /// Refresh all copy in this window (initially and on language switch)
     private func applyLanguage() {
         window?.title = S.prefsTitle
         langLabel.stringValue = S.prefsLanguage

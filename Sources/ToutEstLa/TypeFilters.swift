@@ -1,6 +1,7 @@
 import Foundation
 
-/// 类型筛选预设,对应 Everything 的"搜索类型"下拉(全部/音频/压缩包/文档/可执行/文件夹/图片/视频)
+/// Type-filter presets, mirroring Everything's search-type dropdown
+/// (Everything / Audio / Archives / Documents / Executables / Folders / Pictures / Video)
 enum TypeFilter: String, CaseIterable {
     case everything
     case audio
@@ -36,7 +37,7 @@ enum TypeFilter: String, CaseIterable {
         }
     }
 
-    /// 编译为查询节点;"全部"返回 nil
+    /// Compile to a query node; "Everything" (no filter) returns nil
     func compile() -> QNode? {
         switch self {
         case .everything:

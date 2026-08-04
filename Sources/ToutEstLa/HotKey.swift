@@ -1,8 +1,9 @@
 import Carbon
 import AppKit
 
-/// 全局热键 ⌥Space:随处呼出/隐藏主窗口(对应 Everything 的召唤热键)。
-/// Carbon RegisterEventHotKey 无需辅助功能权限。
+/// Global hotkey ⌥Space: summon/hide the main window from anywhere (matching
+/// Everything's summon hotkey). Carbon RegisterEventHotKey requires no
+/// accessibility permission.
 final class GlobalHotKey {
     private var hotKeyRef: EventHotKeyRef?
     private var handlerRef: EventHandlerRef?

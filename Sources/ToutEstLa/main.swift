@@ -1,11 +1,11 @@
 import AppKit
 
 if CommandLine.arguments.contains("--selftest") {
-    runSelfTest()   // 内部 exit()
+    runSelfTest()   // exits internally
 }
 
 if let i = CommandLine.arguments.firstIndex(of: "--bench"), i + 1 < CommandLine.arguments.count {
-    runBench(root: CommandLine.arguments[i + 1])   // 内部 exit()
+    runBench(root: CommandLine.arguments[i + 1])   // exits internally
 }
 
 let app = NSApplication.shared

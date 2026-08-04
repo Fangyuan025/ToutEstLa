@@ -1,9 +1,9 @@
 #!/bin/bash
-# 构建 ToutEstLa.app —— 编译 release 二进制并打包为可分发的 .app
+# Build ToutEstLa.app — compile the release binary and package a distributable .app
 set -euo pipefail
 cd "$(dirname "$0")"
 
-echo "==> 编译 release 版本(Universal:arm64 + x86_64)…"
+echo "==> Building release (universal: arm64 + x86_64)…"
 swift build -c release --arch arm64 --arch x86_64
 BIN=".build/apple/Products/Release/ToutEstLa"
 
@@ -11,9 +11,9 @@ APP="ToutEstLa.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-# 图标(已生成则复用)
+# App icon (reused if already generated)
 if [ ! -f "scripts/AppIcon.icns" ]; then
-    echo "==> 生成应用图标…"
+    echo "==> Generating app icon…"
     swift scripts/make_icon.swift scripts/AppIcon.iconset
     iconutil -c icns scripts/AppIcon.iconset -o scripts/AppIcon.icns
     rm -rf scripts/AppIcon.iconset
@@ -43,12 +43,14 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-# 签名要点:ad-hoc 签名默认的"指定需求"是二进制 CDHash,每次重新构建都会变,
-# 导致 TCC(完全磁盘访问等)把新版本当成陌生应用、授权失效。
-# 显式把指定需求固定为 bundle identifier,授权即可跨版本持久化。
-echo "==> 签名(ad-hoc,稳定指定需求)…"
+# Signing note: a plain ad-hoc signature's designated requirement is the binary's
+# CDHash, which changes with every rebuild — TCC (Full Disk Access etc.) would
+# then treat each new build as an unknown app and drop the grant.
+# Pinning the designated requirement to the bundle identifier keeps the grant
+# valid across updates.
+echo "==> Signing (ad-hoc, stable designated requirement)…"
 codesign --force --sign - --identifier com.stevenlin.toutestla \
     --requirements '=designated => identifier "com.stevenlin.toutestla"' "$APP"
 
-echo "==> 完成: $(pwd)/$APP"
-echo "    建议拖入 /Applications,并在 系统设置 → 隐私与安全性 → 完全磁盘访问权限 中勾选它。"
+echo "==> Done: $(pwd)/$APP"
+echo "    Drag it into /Applications and enable it under System Settings → Privacy & Security → Full Disk Access."

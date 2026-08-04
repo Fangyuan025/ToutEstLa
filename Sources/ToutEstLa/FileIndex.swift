@@ -1,6 +1,6 @@
 import Foundation
 
-// 索引条目标志位
+// Entry flag bits
 enum EFlag {
     static let dir: UInt8 = 1 << 0
     static let dead: UInt8 = 1 << 1
@@ -8,7 +8,7 @@ enum EFlag {
     static let root: UInt8 = 1 << 3
 }
 
-// 扫描器产出的单个条目
+// A single entry produced by the scanner
 struct ScannedItem {
     var nameOrig: [UInt8]
     var nameLower: [UInt8]
@@ -19,9 +19,11 @@ struct ScannedItem {
     var ctime: Int64
 }
 
-/// 全盘文件索引。Struct-of-Arrays 布局:文件名连续存放在两个字节 blob
-/// (原始大小写 + 小写折叠)中,目录树用 parent/firstChild/nextSibling 表示,
-/// 与 Everything 相同的思路 —— 全路径按需由父链拼出,内存占用极小。
+/// Whole-disk file index. Struct-of-Arrays layout: file names are stored in two
+/// contiguous byte blobs (original case + lowercase-folded), the directory tree
+/// is expressed via parent/firstChild/nextSibling pointers — the same idea
+/// Everything uses. Full paths are assembled on demand from the parent chain,
+/// keeping the memory footprint tiny.
 final class FileIndex {
     var nameOrigBlob: [UInt8] = []
     var nameOrigOff: [UInt32] = [0]
@@ -60,7 +62,7 @@ final class FileIndex {
         return parents.count - deadCount - rootIndices.count
     }
 
-    // MARK: - 写入(内部方法要求已持有写锁)
+    // MARK: - Writing (internal methods require the write lock to be held)
 
     @discardableResult
     private func appendEntryLocked(nameOrig: [UInt8], nameLower: [UInt8], parent: Int32,
@@ -91,7 +93,7 @@ final class FileIndex {
         return idx
     }
 
-    /// 添加索引根(如 "/" 或 "/Volumes/外置盘")
+    /// Add an index root (e.g. "/" or "/Volumes/External")
     func addRoot(path: String) -> Int32 {
         wlock(); defer { unlock() }
         let name = (path == "/") ? "" : path
@@ -105,7 +107,7 @@ final class FileIndex {
         return idx
     }
 
-    /// 批量追加一个目录下的所有子项,返回与 items 对齐的新索引数组
+    /// Append all children of one directory in a batch; returns new indices aligned with items
     func appendBatch(parent: Int32, items: [ScannedItem]) -> [Int32] {
         wlock(); defer { unlock() }
         var out: [Int32] = []
@@ -118,7 +120,7 @@ final class FileIndex {
         return out
     }
 
-    /// 单个追加(FSEvents 增量更新用)
+    /// Append a single entry (used by FSEvents incremental updates)
     func appendSingle(parent: Int32, item: ScannedItem) -> Int32 {
         wlock(); defer { unlock() }
         return appendEntryLocked(nameOrig: item.nameOrig, nameLower: item.nameLower,
@@ -136,12 +138,12 @@ final class FileIndex {
         mutations &+= 1
     }
 
-    /// 标记整棵子树为已删除,并从父目录的子链中摘除
+    /// Mark a whole subtree dead and unlink it from its parent's child chain
     func markDeadSubtree(_ idx: Int32) {
         wlock(); defer { unlock() }
         let i = Int(idx)
         guard i < parents.count, flags[i] & EFlag.dead == 0, flags[i] & EFlag.root == 0 else { return }
-        // 从父链摘除
+        // Unlink from the parent chain
         let p = parents[i]
         if p >= 0 {
             if firstChild[Int(p)] == idx {
@@ -152,7 +154,7 @@ final class FileIndex {
                 if c >= 0 { nextSibling[Int(c)] = nextSibling[i] }
             }
         }
-        // DFS 标记
+        // DFS marking
         var stack: [Int32] = [idx]
         while let cur = stack.popLast() {
             let ci = Int(cur)
@@ -168,7 +170,7 @@ final class FileIndex {
         mutations &+= 1
     }
 
-    // MARK: - 读取
+    // MARK: - Reading
 
     func findChildLocked(_ dir: Int32, lowerName: [UInt8]) -> Int32 {
         var c = firstChild[Int(dir)]
@@ -187,7 +189,7 @@ final class FileIndex {
         return -1
     }
 
-    /// 把绝对路径解析为索引下标(大小写不敏感)
+    /// Resolve an absolute path to an index slot (case-insensitive)
     func resolve(path: String) -> Int32 {
         rlock(); defer { unlock() }
         return resolveLocked(path: path)
@@ -195,7 +197,7 @@ final class FileIndex {
 
     func resolveLocked(path: String) -> Int32 {
         let norm = path.hasSuffix("/") && path != "/" ? String(path.dropLast()) : path
-        // 选取最长匹配的根
+        // Pick the longest matching root
         var best: (idx: Int32, rest: Substring)? = nil
         for r in rootIndices {
             guard let rp = rootNames[r] else { continue }
@@ -237,7 +239,8 @@ final class FileIndex {
         return rootPath == "/" ? "/" + joined : rootPath + "/" + joined
     }
 
-    // MARK: - 快照(搜索与 UI 均基于快照,拿到后无需加锁;数组为 CoW 引用,开销 O(1))
+    // MARK: - Snapshots (search and UI run entirely on snapshots — no locking after
+    // capture; arrays are CoW references so taking one is O(1))
 
     func snapshot() -> IndexSnapshot {
         rlock(); defer { unlock() }
@@ -252,7 +255,8 @@ final class FileIndex {
     }
 }
 
-/// 索引的不可变快照 —— 搜索、排序、表格渲染全部走这里,无锁。
+/// Immutable snapshot of the index — searching, sorting and table rendering all
+/// operate on this, lock-free.
 struct IndexSnapshot {
     let nameOrigBlob: [UInt8]
     let nameOrigOff: [UInt32]
@@ -311,7 +315,7 @@ struct IndexSnapshot {
         return pathString(of: p)
     }
 
-    /// 小写全路径字节(path: 搜索用)
+    /// Lowercased full-path bytes (used by path: searches)
     func lowerPathBytes(of idx: Int32) -> [UInt8] {
         let i = Int(idx)
         if flags[i] & EFlag.root != 0 {
@@ -333,12 +337,12 @@ struct IndexSnapshot {
         return out
     }
 
-    /// 原始大小写全路径字节(区分大小写的 path: 搜索用)
+    /// Original-case full-path bytes (used by case-sensitive path: searches)
     func origPathBytes(of idx: Int32) -> [UInt8] {
         return Array(pathString(of: idx).utf8)
     }
 
-    /// 提取小写扩展名字节(不含点);无扩展名返回空
+    /// Extract the lowercased extension bytes (without the dot); empty if none
     func lowerExtBytes(of idx: Int32) -> ArraySlice<UInt8> {
         let (lo, hi) = lowerNameRange(idx)
         var dot = -1
@@ -351,7 +355,7 @@ struct IndexSnapshot {
         return nameLowerBlob[(dot + 1)..<hi]
     }
 
-    /// 目录是否为空(无存活子项)
+    /// Whether a directory is empty (no live children)
     func isEmptyDir(_ idx: Int32) -> Bool {
         guard isDir(idx) else { return false }
         var c = firstChild[Int(idx)]
@@ -362,7 +366,7 @@ struct IndexSnapshot {
         return true
     }
 
-    /// idx 是否位于 ancestor 目录之下(任意深度)
+    /// Whether idx lives anywhere beneath the ancestor directory
     func isDescendant(_ idx: Int32, of ancestor: Int32) -> Bool {
         var cur = parents[Int(idx)]
         while cur >= 0 {
@@ -372,7 +376,7 @@ struct IndexSnapshot {
         return false
     }
 
-    /// 解析绝对路径(与 FileIndex.resolve 相同逻辑,但在快照上)
+    /// Resolve an absolute path (same logic as FileIndex.resolve, but on the snapshot)
     func resolve(path: String) -> Int32 {
         let norm = path.hasSuffix("/") && path != "/" ? String(path.dropLast()) : path
         var roots: [(Int32, String)] = []

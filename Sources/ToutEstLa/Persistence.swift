@@ -1,7 +1,8 @@
 import Foundation
 
-/// 索引持久化:紧凑二进制格式,保存时顺带压实(剔除已删除条目并重映射父指针)。
-/// 配合保存的 FSEvents 事件 ID,重启后加载索引 + 事件重放 = 秒开且不漏更新。
+/// Index persistence: a compact binary format, compacted on save (dead entries
+/// dropped, parent pointers remapped). Combined with the saved FSEvents event
+/// ID this yields instant, lossless startup: load the index, replay the gap.
 enum IndexPersistence {
     static let magic: UInt32 = 0x544C_4531   // "TLE1"
     static let version: UInt32 = 1
@@ -13,7 +14,7 @@ enum IndexPersistence {
         return dir.appendingPathComponent("index.bin")
     }
 
-    /// 配置指纹:根/排除项变化时旧索引作废
+    /// Config fingerprint: a change in roots/exclusions invalidates the old index
     static func configHash(roots: [String], excludes: [String]) -> UInt64 {
         var h: UInt64 = 0xcbf2_9ce4_8422_2325
         for s in (roots.sorted() + ["|"] + excludes.sorted()).joined(separator: "\u{1}").utf8 {
@@ -23,7 +24,7 @@ enum IndexPersistence {
         return h
     }
 
-    // MARK: - 保存
+    // MARK: - Saving
 
     static func save(index: FileIndex, lastEventId: UInt64, configHash: UInt64) {
         let snap = index.snapshot()
@@ -39,7 +40,8 @@ enum IndexPersistence {
             arr.withUnsafeBytes { data.append(contentsOf: $0) }
         }
 
-        // 压实:old → new 映射(根永不 dead;子树整体标记保证父活则链活)
+        // Compaction: old → new mapping (roots are never dead; subtree-wide
+        // marking guarantees a live entry always has a live parent chain)
         var remap = [Int32](repeating: -1, count: snap.count)
         var alive = 0
         for i in 0..<snap.count where snap.flags[i] & EFlag.dead == 0 {
@@ -96,9 +98,9 @@ enum IndexPersistence {
         try? data.write(to: fileURL, options: .atomic)
     }
 
-    // MARK: - 加载
+    // MARK: - Loading
 
-    /// 成功时返回 (索引, 上次事件 ID)
+    /// On success returns (index, last event ID)
     static func load(expectedConfigHash: UInt64) -> (FileIndex, UInt64)? {
         guard let data = try? Data(contentsOf: fileURL) else { return nil }
         var off = 0
@@ -168,7 +170,7 @@ enum IndexPersistence {
 }
 
 extension FileIndex {
-    /// 从持久化数据恢复(重建 firstChild/nextSibling 链)
+    /// Restore from persisted data (rebuilds the firstChild/nextSibling chains)
     func restore(nameOrigBlob: [UInt8], nameOrigOff: [UInt32],
                  nameLowerBlob: [UInt8], nameLowerOff: [UInt32],
                  parents: [Int32], sizes: [Int64], mtimes: [Int64], ctimes: [Int64],

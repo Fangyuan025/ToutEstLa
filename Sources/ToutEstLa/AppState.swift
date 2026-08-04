@@ -4,10 +4,10 @@ extension Notification.Name {
     static let telIndexProgress = Notification.Name("telIndexProgress")
     static let telIndexFinished = Notification.Name("telIndexFinished")
     static let telIndexStarted = Notification.Name("telIndexStarted")
-    static let telIndexChanged = Notification.Name("telIndexChanged")   // FSEvents 增量更新后
+    static let telIndexChanged = Notification.Name("telIndexChanged")   // after FSEvents incremental updates
 }
 
-/// 用户偏好
+/// User preferences
 struct Prefs {
     static var includeExternalVolumes: Bool {
         get { UserDefaults.standard.bool(forKey: "includeExternalVolumes") }
@@ -39,7 +39,7 @@ struct Prefs {
     }
 }
 
-/// 全局应用状态:索引生命周期管理
+/// Global app state: index lifecycle management
 final class AppState {
     static let shared = AppState()
 
@@ -54,9 +54,9 @@ final class AppState {
     private var scanStartEventId: UInt64 = 0
     private var saveTimer: Timer?
 
-    // 系统级默认排除:固件链接去重 + 系统卷噪音
+    // System-level default exclusions: firmlink de-duplication + system-volume noise
     static let defaultPathExcludes: Set<String> = [
-        "/System/Volumes/Data",       // 与固件链接内容重复
+        "/System/Volumes/Data",       // duplicates firmlinked content
         "/System/Volumes/Preboot",
         "/System/Volumes/VM",
         "/System/Volumes/Update",
@@ -66,7 +66,7 @@ final class AppState {
         "/System/Volumes/Recovery",
         "/private/var/vm",
         "/dev",
-        "/Volumes",                   // 外置卷单独作为根处理
+        "/Volumes",                   // external volumes are handled as separate roots
         "/home",
         "/net",
         "/cores",
@@ -82,7 +82,7 @@ final class AppState {
     }
     var nameExcludes: Set<String> { Self.defaultNameExcludes }
 
-    /// 索引根:环境变量 TEL_ROOTS 可覆盖(测试用)
+    /// Index roots; the TEL_ROOTS environment variable overrides them (for testing)
     var roots: [String] {
         if let env = ProcessInfo.processInfo.environment["TEL_ROOTS"], !env.isEmpty {
             return env.components(separatedBy: ":")
@@ -94,7 +94,7 @@ final class AppState {
                 for v in vols {
                     let p = "/Volumes/" + v
                     var isDir: ObjCBool = false
-                    // 跳过指向 "/" 的符号链接(启动盘别名)
+                    // Skip symlinks pointing at "/" (the boot-volume alias)
                     if let attrs = try? fm.attributesOfItem(atPath: p),
                        attrs[.type] as? FileAttributeType == .typeSymbolicLink { continue }
                     if fm.fileExists(atPath: p, isDirectory: &isDir), isDir.boolValue {
@@ -110,12 +110,12 @@ final class AppState {
         IndexPersistence.configHash(roots: roots, excludes: Array(pathExcludes).sorted())
     }
 
-    // MARK: - 启动
+    // MARK: - Startup
 
     func bootstrap() {
         if ProcessInfo.processInfo.environment["TEL_ROOTS"] == nil,
            let (loaded, eventId) = IndexPersistence.load(expectedConfigHash: configHash) {
-            // 秒开:加载持久化索引 + FSEvents 事件重放补差
+            // Instant start: load the persisted index + replay the FSEvents gap
             index = loaded
             indexReady = true
             startWatcher(sinceWhen: eventId)
@@ -126,7 +126,7 @@ final class AppState {
         }
     }
 
-    // MARK: - 全量重建
+    // MARK: - Full rebuild
 
     func rebuild() {
         guard !scanning else { return }
@@ -169,7 +169,7 @@ final class AppState {
         w.start(paths: roots, sinceWhen: sinceWhen)
     }
 
-    // MARK: - 持久化
+    // MARK: - Persistence
 
     func saveIndexAsync() {
         guard indexReady, ProcessInfo.processInfo.environment["TEL_ROOTS"] == nil else { return }
@@ -194,7 +194,7 @@ final class AppState {
         }
     }
 
-    // MARK: - 完全磁盘访问权限检测
+    // MARK: - Full Disk Access detection
 
     static func hasFullDiskAccess() -> Bool {
         let probe = "/Library/Application Support/com.apple.TCC/TCC.db"

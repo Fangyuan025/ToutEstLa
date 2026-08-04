@@ -1,8 +1,10 @@
 import Foundation
 import CoreServices
 
-/// FSEvents 实时监听:文件级事件 → 增量维护索引(新增/删除/改名/元数据变化)。
-/// 支持从历史事件 ID 重放,配合索引持久化实现"重启秒开不漏更新"。
+/// FSEvents live watcher: file-level events → incremental index maintenance
+/// (creations / deletions / renames / metadata changes). Supports replaying
+/// from a historical event ID, which together with index persistence gives
+/// instant, lossless startup.
 final class FSEventsWatcher {
     private var stream: FSEventStreamRef?
     private let index: FileIndex
@@ -10,8 +12,8 @@ final class FSEventsWatcher {
     private let nameExcludes: Set<String>
     private let queue = DispatchQueue(label: "fsevents.reconcile", qos: .utility)
     private(set) var lastEventId: FSEventStreamEventId = 0
-    var onIdsWrapped: (() -> Void)?       // 事件日志被清空 → 需要全量重建
-    var onCatchUpDone: (() -> Void)?      // 历史事件重放完毕
+    var onIdsWrapped: (() -> Void)?       // event log purged → full rebuild required
+    var onCatchUpDone: (() -> Void)?      // historical replay finished
 
     init(index: FileIndex, pathExcludes: Set<String>, nameExcludes: Set<String>) {
         self.index = index
@@ -57,7 +59,8 @@ final class FSEventsWatcher {
         return FSEventsGetCurrentEventId()
     }
 
-    // MARK: - 变更通知(节流 1 秒 + 尾随触发,UI 据此刷新当前搜索)
+    // MARK: - Change notification (1 s throttle + trailing fire; the UI refreshes
+    // the current search when it arrives)
 
     private var lastChangePost = Date.distantPast
     private var trailingPost: DispatchWorkItem?
@@ -82,7 +85,7 @@ final class FSEventsWatcher {
         }
     }
 
-    // MARK: - 事件处理(在 queue 上串行执行)
+    // MARK: - Event handling (runs serially on `queue`)
 
     private func handleEvent(path rawPath: String, flags: FSEventStreamEventFlags, id: FSEventStreamEventId) {
         if id > lastEventId { lastEventId = id }
@@ -114,7 +117,7 @@ final class FSEventsWatcher {
     }
 
     private func isExcluded(_ path: String) -> Bool {
-        // 路径本身或任一祖先在排除列表
+        // The path itself or any ancestor is on the exclusion list
         var p = path
         while true {
             if pathExcludes.contains(p) { return true }
@@ -122,14 +125,15 @@ final class FSEventsWatcher {
             p = slash == p.startIndex ? "/" : String(p[..<slash])
             if p == "/" { break }
         }
-        // 名称排除
+        // Name-based exclusions
         for comp in path.split(separator: "/") {
             if nameExcludes.contains(String(comp)) { return true }
         }
         return false
     }
 
-    /// 单路径对账:磁盘上存在 → 确保索引里有且元数据最新;不存在 → 从索引移除
+    /// Reconcile a single path: exists on disk → ensure it is indexed with fresh
+    /// metadata; missing → remove it from the index
     private func reconcile(_ path: String) {
         var st = stat()
         let exists = path.withCString { lstat($0, &st) } == 0
@@ -148,7 +152,7 @@ final class FSEventsWatcher {
         let ctime = Int64(st.st_birthtimespec.tv_sec)
 
         if idx >= 0 {
-            // 类型变化(文件↔目录)按删除+重建处理
+            // Type change (file ↔ directory) is handled as delete + re-add
             let snap = index.snapshot()
             if snap.isDir(idx) != isDir {
                 index.markDeadSubtree(idx)
@@ -161,7 +165,8 @@ final class FSEventsWatcher {
         }
     }
 
-    /// 添加一个路径(逐级补齐缺失的祖先目录);若是目录则同步扫描其子树
+    /// Add one path (creating any missing ancestor directories level by level);
+    /// if it is a directory, scan its subtree synchronously
     private func addPath(_ path: String, isDir: Bool, isLink: Bool, size: Int64, mtime: Int64, ctime: Int64) {
         guard let slash = path.lastIndex(of: "/") else { return }
         let parentPath = slash == path.startIndex ? "/" : String(path[..<slash])
@@ -171,7 +176,7 @@ final class FSEventsWatcher {
 
         var parentIdx = index.resolve(path: parentPath)
         if parentIdx < 0 {
-            // 祖先缺失:递归补齐
+            // Missing ancestors: create them recursively
             var st = stat()
             guard parentPath.withCString({ lstat($0, &st) }) == 0,
                   (st.st_mode & S_IFMT) == S_IFDIR else { return }
@@ -181,7 +186,7 @@ final class FSEventsWatcher {
             guard parentIdx >= 0 else { return }
         }
 
-        // 防止并发下重复添加
+        // Guard against duplicate insertion under concurrency
         let existing = index.resolve(path: path)
         if existing >= 0 { return }
 
@@ -197,7 +202,8 @@ final class FSEventsWatcher {
         }
     }
 
-    /// 目录内容需要重扫(事件合并/丢失):删掉这棵子树重建
+    /// Directory needs a rescan (events were coalesced/dropped): drop the
+    /// subtree and rebuild it
     private func resyncSubtree(_ path: String) {
         var st = stat()
         let exists = path.withCString { lstat($0, &st) } == 0

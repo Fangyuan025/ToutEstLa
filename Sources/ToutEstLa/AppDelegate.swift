@@ -35,7 +35,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
-    /// 自驱动 UI 冒烟测试:全屏/窗口化状态下关闭与呼出的行为(TEL_UITEST=1 时执行)
+    /// Self-driving UI smoke test: close/summon behavior in fullscreen and
+    /// windowed states (runs when TEL_UITEST=1)
     private func runFullScreenUITest() {
         func at(_ sec: Double, _ block: @escaping () -> Void) {
             DispatchQueue.main.asyncAfter(deadline: .now() + sec, execute: block)
@@ -46,35 +47,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         at(2) { self.mainWC?.window?.toggleFullScreen(nil) }
         at(6) {
-            guard let w = self.mainWC?.window, w.styleMask.contains(.fullScreen) else { return fail("未进入全屏") }
-            self.mainWC?.hideToBackground()   // 等价于点红叉
+            guard let w = self.mainWC?.window, w.styleMask.contains(.fullScreen) else { return fail("did not enter fullscreen") }
+            self.mainWC?.hideToBackground()   // equivalent to clicking the red close button
         }
         at(10) {
-            guard let w = self.mainWC?.window else { return fail("窗口丢失") }
-            if w.isVisible || w.styleMask.contains(.fullScreen) { return fail("全屏关闭后未正确隐藏(黑屏隐患)") }
-            print("UITEST: 全屏关闭 → 已退出全屏并隐藏 ✓")
+            guard let w = self.mainWC?.window else { return fail("window lost") }
+            if w.isVisible || w.styleMask.contains(.fullScreen) { return fail("not hidden properly after fullscreen close (black-screen hazard)") }
+            print("UITEST: fullscreen close → exited fullscreen and hid ✓")
             self.showMainWindow()
         }
         at(15) {
             guard let w = self.mainWC?.window, w.isVisible, w.styleMask.contains(.fullScreen) else {
-                return fail("呼出后未恢复全屏")
+                return fail("fullscreen not restored after summon")
             }
-            print("UITEST: 呼出 → 恢复全屏 ✓")
-            w.toggleFullScreen(nil)           // 手动退回窗口化
+            print("UITEST: summon → fullscreen restored ✓")
+            w.toggleFullScreen(nil)           // manually return to windowed mode
         }
         at(19) {
-            guard let w = self.mainWC?.window, !w.styleMask.contains(.fullScreen) else { return fail("未退出全屏") }
-            self.mainWC?.hideToBackground()   // 窗口化下点红叉
+            guard let w = self.mainWC?.window, !w.styleMask.contains(.fullScreen) else { return fail("did not exit fullscreen") }
+            self.mainWC?.hideToBackground()   // red close button in windowed mode
         }
         at(21) {
-            guard let w = self.mainWC?.window, !w.isVisible else { return fail("窗口化关闭后未隐藏") }
+            guard let w = self.mainWC?.window, !w.isVisible else { return fail("not hidden after windowed close") }
             self.showMainWindow()
         }
         at(23) {
             guard let w = self.mainWC?.window, w.isVisible, !w.styleMask.contains(.fullScreen) else {
-                return fail("窗口化呼出后状态错误")
+                return fail("wrong state after windowed summon")
             }
-            print("UITEST: 窗口化关闭/呼出 → 保持窗口化 ✓")
+            print("UITEST: windowed close/summon → stays windowed ✓")
             print("UITEST PASS")
             exit(0)
         }
@@ -107,12 +108,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
-    // MARK: - 菜单
+    // MARK: - Menus
 
     private func buildMenu() {
         let mainMenu = NSMenu()
 
-        // 应用菜单
+        // Application menu
         let appItem = NSMenuItem()
         mainMenu.addItem(appItem)
         let appMenu = NSMenu()
@@ -126,7 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         appMenu.addItem(withTitle: S.menuHide, action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(withTitle: S.menuQuit, action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
-        // 文件
+        // File
         let fileItem = NSMenuItem()
         mainMenu.addItem(fileItem)
         let fileMenu = NSMenu(title: S.menuFile)
@@ -141,7 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         fileMenu.addItem(NSMenuItem.separator())
         fileMenu.addItem(withTitle: S.menuCloseWindow, action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
 
-        // 编辑
+        // Edit
         let editItem = NSMenuItem()
         mainMenu.addItem(editItem)
         let editMenu = NSMenu(title: S.menuEdit)
@@ -157,7 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         editMenu.addItem(NSMenuItem.separator())
         editMenu.addItem(mk(S.menuFind, #selector(MainWindowController.focusSearch(_:)), "f"))
 
-        // 搜索
+        // Search
         let searchItem = NSMenuItem()
         mainMenu.addItem(searchItem)
         let searchMenu = NSMenu(title: S.menuSearch)
@@ -167,7 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         searchMenu.addItem(mkSelf(S.menuMatchPath, #selector(toggleMatchPath), "u"))
         searchMenu.addItem(mkSelf(S.menuRegex, #selector(toggleRegex), "r"))
 
-        // 索引
+        // Index
         let indexItem = NSMenuItem()
         mainMenu.addItem(indexItem)
         let indexMenu = NSMenu(title: S.menuIndex)
@@ -175,7 +176,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         indexMenu.addItem(mkSelf(S.menuRebuildIndex, #selector(rebuildIndex), ""))
         indexMenu.addItem(mk(S.menuStats, #selector(MainWindowController.showStatistics(_:)), ""))
 
-        // 帮助
+        // Help
         let helpItem = NSMenuItem()
         mainMenu.addItem(helpItem)
         let helpMenu = NSMenu(title: S.menuHelp)
@@ -187,7 +188,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     private func mk(_ title: String, _ action: Selector, _ key: String) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
-        return item   // target 走响应链到 MainWindowController
+        return item   // target resolves via the responder chain to MainWindowController
     }
 
     private func mkSelf(_ title: String, _ action: Selector, _ key: String) -> NSMenuItem {
@@ -196,7 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return item
     }
 
-    // MARK: - 搜索选项开关
+    // MARK: - Search option toggles
 
     @objc func toggleMatchCase() { Prefs.matchCase.toggle(); mainWC?.runSearch() }
     @objc func toggleWholeWord() { Prefs.wholeWord.toggle(); mainWC?.runSearch() }
@@ -215,13 +216,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return true
     }
 
-    // MARK: - 其他动作
+    // MARK: - Other actions
 
     @objc func rebuildIndex() {
         AppState.shared.rebuild()
     }
 
-    /// 自定义关于面板:标语与版权跟随应用语言,附仓库链接
+    /// Custom About panel: tagline and copyright follow the app language, with
+    /// a link to the repository
     @objc func showAbout() {
         let credits = NSMutableAttributedString(
             string: S.aboutTagline + "\n",

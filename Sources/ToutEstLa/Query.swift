@@ -1,6 +1,6 @@
 import Foundation
 
-// MARK: - 全局搜索选项(工具栏/菜单开关,对应 Everything 的"搜索"菜单)
+// MARK: - Global search options (toolbar/menu toggles, mirroring Everything's Search menu)
 
 struct GlobalSearchOptions {
     var matchCase = false
@@ -9,7 +9,7 @@ struct GlobalSearchOptions {
     var useRegex = false
 }
 
-// MARK: - 查询 AST
+// MARK: - Query AST
 
 indirect enum QNode {
     case and([QNode])
@@ -24,12 +24,12 @@ enum TermKind {
     case text
     case ext([[UInt8]])                    // ext:jpg;png
     case sizeRange(Int64, Int64)           // [lo, hi)
-    case dateRange(Int64, Int64, Bool)     // [lo, hi), 第三个=是否创建时间
+    case dateRange(Int64, Int64, Bool)     // [lo, hi); third value = creation time
     case emptyDir
     case fileOnly
     case folderOnly
-    case parentEq(Int32)                   // 直接位于某目录
-    case inFolder(Int32)                   // 位于某目录之下(任意深度)
+    case parentEq(Int32)                   // direct child of a directory
+    case inFolder(Int32)                   // anywhere beneath a directory
 }
 
 struct CompiledTerm {
@@ -43,7 +43,7 @@ struct CompiledTerm {
     var matchPath = false
 }
 
-// MARK: - 词法分析
+// MARK: - Tokenizer
 
 private enum Token {
     case word(String, quoted: Bool)
@@ -71,7 +71,8 @@ private struct Tokenizer {
         case "!": pos += 1; return .bang
         default: break
         }
-        // 读一个词(引号段可与非引号段拼接,如 path:"/a b/")
+        // Read one word (quoted segments may concatenate with unquoted ones,
+        // e.g. path:"/a b/")
         var out = ""
         var quoted = false
         while pos < chars.count {
@@ -82,15 +83,16 @@ private struct Tokenizer {
                 while pos < chars.count && chars[pos] != "\"" {
                     out.append(chars[pos]); pos += 1
                 }
-                if pos < chars.count { pos += 1 }  // 跳过闭引号
+                if pos < chars.count { pos += 1 }  // skip the closing quote
                 continue
             }
             if ch.isWhitespace || ch == "|" || ch == "(" || ch == ")" {
                 break
             }
             if ch == "<" || ch == ">" {
-                // `size:>10mb`、`dm:<=2024` 里的比较符不当作分组:
-                // 仅当紧跟在函数冒号之后、且其后尚未出现普通字符时放行
+                // Comparators in `size:>10mb` / `dm:<=2024` must not be treated
+                // as grouping: allow them only right after a function colon,
+                // while no ordinary character has followed it yet
                 var inComparatorRun = false
                 if let colon = out.lastIndex(of: ":") {
                     inComparatorRun = out[out.index(after: colon)...].allSatisfy { "<>=".contains($0) }
@@ -104,13 +106,13 @@ private struct Tokenizer {
     }
 }
 
-// MARK: - 语法分析 + 编译
+// MARK: - Parsing + compilation
 
 struct QueryCompiler {
     let options: GlobalSearchOptions
     let snapshot: IndexSnapshot?
 
-    /// 把查询串编译为可执行的 AST;空查询返回 .alwaysTrue
+    /// Compile the query string into an executable AST; an empty query yields .alwaysTrue
     static func compile(_ text: String, options: GlobalSearchOptions, snapshot: IndexSnapshot?) -> QNode {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .alwaysTrue }
@@ -126,7 +128,8 @@ struct QueryCompiler {
         return reorderByCost(node ?? .alwaysTrue)
     }
 
-    /// AND 子项按求值代价升序:函数过滤(O(1))先行,路径/正则只对幸存者求值
+    /// Sort AND children by evaluation cost, ascending: O(1) function filters run
+    /// first; path/regex terms only evaluate for the survivors
     static func reorderByCost(_ node: QNode) -> QNode {
         switch node {
         case .and(let list):
@@ -198,7 +201,7 @@ struct QueryCompiler {
                 if case .rparen = peek() { advance() }
                 return inner
             case .rparen:
-                advance()  // 容错:落单的右括号
+                advance()  // tolerate a stray closing paren
                 return nil
             case .pipe, .eof:
                 return nil
@@ -209,15 +212,15 @@ struct QueryCompiler {
         }
     }
 
-    // MARK: 单个词项编译
+    // MARK: Compiling a single term
 
     func compileTerm(_ raw: String, quoted: Bool) -> QNode? {
         var text = raw
-        var mods = options   // 全局开关作为默认,词项级前缀可覆盖
+        var mods = options   // global toggles are the defaults; term-level prefixes override
         var extraNodes: [QNode] = []
         var termRegex = options.useRegex
 
-        // 逐个剥离 `xxx:` 前缀
+        // Strip `xxx:` prefixes one by one
         if !quoted {
             stripping: while let colon = text.firstIndex(of: ":") {
                 let head = text[..<colon].lowercased()
@@ -273,12 +276,12 @@ struct QueryCompiler {
                     text = ""
                     break stripping
                 default:
-                    break stripping   // 未知前缀:整体按字面处理
+                    break stripping   // unknown prefix: treat the whole term literally
                 }
             }
         }
 
-        // 纯函数词项(如 `ext:jpg`、`folder:`)没有剩余文本
+        // Pure function terms (e.g. `ext:jpg`, `folder:`) have no remaining text
         if text.isEmpty {
             if extraNodes.isEmpty { return nil }
             return extraNodes.count == 1 ? extraNodes[0] : .and(extraNodes)
@@ -307,7 +310,7 @@ struct QueryCompiler {
         return extraNodes.count == 1 ? extraNodes[0] : .and(extraNodes)
     }
 
-    // MARK: size: 解析
+    // MARK: size: parsing
 
     static func parseSize(_ s: String) -> (Int64, Int64)? {
         let str = s.lowercased()
@@ -323,7 +326,7 @@ struct QueryCompiler {
         if str.hasPrefix(">") { guard let v = parseSizeValue(String(str.dropFirst())) else { return nil }; return (v + 1, .max) }
         if str.hasPrefix("<") { guard let v = parseSizeValue(String(str.dropFirst())) else { return nil }; return (0, v) }
         if str.hasPrefix("=") { guard let v = parseSizeValue(String(str.dropFirst())) else { return nil }; return (v, v + 1) }
-        // 命名尺寸(Everything 预设)
+        // Named sizes (Everything presets)
         switch str {
         case "empty": return (0, 1)
         case "tiny": return (0, 10 * 1024 + 1)
@@ -357,7 +360,7 @@ struct QueryCompiler {
         return Int64(num * mult)
     }
 
-    // MARK: dm:/dc: 解析
+    // MARK: dm:/dc: parsing
 
     static func parseDate(_ s: String) -> (Int64, Int64)? {
         let str = s.lowercased()
@@ -375,7 +378,7 @@ struct QueryCompiler {
         return parseDateRangeValue(str)
     }
 
-    /// 返回该时间描述覆盖的 [起, 止) 秒区间
+    /// Return the [start, end) second interval that a date description covers
     static func parseDateRangeValue(_ s: String) -> (Int64, Int64)? {
         let cal = Calendar.current
         let now = Date()
@@ -411,7 +414,7 @@ struct QueryCompiler {
             return span(ly, .year)
         default: break
         }
-        // YYYY / YYYY-MM / YYYY-MM-DD(也接受 / 分隔)
+        // YYYY / YYYY-MM / YYYY-MM-DD (also accepts / separators)
         let parts = s.split(whereSeparator: { $0 == "-" || $0 == "/" }).map(String.init)
         var dc = DateComponents()
         guard let year = Int(parts.first ?? ""), year >= 1970, year <= 9999 else { return nil }

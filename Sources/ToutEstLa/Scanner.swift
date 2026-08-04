@@ -1,7 +1,7 @@
 import Foundation
 import Darwin
 
-// attr.h 常量(自行定义,避免 C 宏导入的符号/类型问题)
+// attr.h constants (defined locally to avoid C-macro import symbol/type issues)
 private let A_CMN_RETURNED_ATTRS: UInt32 = 0x8000_0000
 private let A_CMN_NAME: UInt32 = 0x0000_0001
 private let A_CMN_OBJTYPE: UInt32 = 0x0000_0008
@@ -13,8 +13,9 @@ private let VT_REG: UInt32 = 1
 private let VT_DIR: UInt32 = 2
 private let VT_LNK: UInt32 = 5
 
-/// 用 getattrlistbulk 读取单个目录的全部子项(一次系统调用批量返回名字+类型+时间+大小)。
-/// 返回 nil 表示无法打开(权限不足等)。
+/// Read all children of a single directory via getattrlistbulk (one syscall
+/// returns a whole batch of names + types + times + sizes).
+/// Returns nil if the directory cannot be opened (e.g. permission denied).
 func readDirectoryBulk(path: String, nameExcludes: Set<String>) -> [ScannedItem]? {
     let fd = path.withCString { open($0, O_RDONLY | O_NOFOLLOW | O_DIRECTORY, 0) }
     guard fd >= 0 else { return nil }
@@ -46,7 +47,7 @@ func readDirectoryBulk(path: String, nameExcludes: Set<String>) -> [ScannedItem]
                 let ref = p.loadUnaligned(fromByteOffset: off, as: attrreference_t.self)
                 let namePtr = (p + off + Int(ref.attr_dataoffset)).assumingMemoryBound(to: UInt8.self)
                 var len = Int(ref.attr_length)
-                // attr_length 含结尾 NUL
+                // attr_length includes the trailing NUL
                 while len > 0 && namePtr[len - 1] == 0 { len -= 1 }
                 nameBytes = Array(UnsafeBufferPointer(start: namePtr, count: len))
                 off += MemoryLayout<attrreference_t>.size
@@ -74,7 +75,8 @@ func readDirectoryBulk(path: String, nameExcludes: Set<String>) -> [ScannedItem]
             p += Int(entryLen)
 
             guard !nameBytes.isEmpty else { continue }
-            // 名称规范化:NFC 组合形式,保证中文/重音字符检索一致
+            // Name normalization: NFC composed form, so CJK/accented characters
+            // match consistently between the index and typed queries
             let raw = String(decoding: nameBytes, as: UTF8.self)
             let nfc = raw.precomposedStringWithCanonicalMapping
             if nameExcludes.contains(nfc) { continue }
@@ -91,8 +93,9 @@ func readDirectoryBulk(path: String, nameExcludes: Set<String>) -> [ScannedItem]
     return items
 }
 
-/// 多线程全盘扫描器:工作队列 + N 个工作线程,每个线程反复取出一个目录、
-/// 批量读取其子项写入索引、把子目录压回队列。
+/// Multithreaded full-disk scanner: a work queue plus N worker threads; each
+/// worker repeatedly pops a directory, bulk-reads its children into the index,
+/// and pushes subdirectories back onto the queue.
 final class DiskScanner {
     private let index: FileIndex
     private let pathExcludes: Set<String>
@@ -106,7 +109,7 @@ final class DiskScanner {
     private var completionFired = false
     private var onComplete: (() -> Void)?
 
-    private(set) var deniedDirs = 0   // 权限不足的目录数(FDA 提示用)
+    private(set) var deniedDirs = 0   // directories denied by permissions (for the FDA hint)
     private let statsLock = NSLock()
 
     init(index: FileIndex, pathExcludes: Set<String>, nameExcludes: Set<String>, workers: Int = 0) {
@@ -191,7 +194,8 @@ final class DiskScanner {
         }
     }
 
-    /// 同步递归扫描一棵子树(FSEvents 增量更新新出现的目录时用,单线程)
+    /// Synchronously scan one subtree (single-threaded; used when FSEvents
+    /// incremental updates discover a newly created directory)
     static func scanSubtreeSync(index: FileIndex, dirIdx: Int32, path: String,
                                 pathExcludes: Set<String>, nameExcludes: Set<String>) {
         var work: [(Int32, String)] = [(dirIdx, path)]

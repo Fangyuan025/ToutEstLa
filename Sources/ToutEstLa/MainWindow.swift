@@ -1,7 +1,7 @@
 import AppKit
 import UniformTypeIdentifiers
 
-/// 结果表格:回车打开选中项
+/// Results table: Return opens the selection
 final class ResultsTableView: NSTableView {
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 36 || event.keyCode == 76 {   // Return / Enter
@@ -29,13 +29,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
     let fdaLabel = NSTextField(labelWithString: "")
     let fdaButton = NSButton(title: "", target: nil, action: nil)
 
-    // 当前展示的数据(快照 + 结果,渲染时无需碰活索引)
+    // Data currently on display (snapshot + results; rendering never touches the live index)
     var snap: IndexSnapshot?
     var results: [Int32] = []
     var stats = SearchStats()
     var sortKey: SortKey = .name
     var sortAscending = true
-    /// results 中的下标所属的索引实例(重建后实例会更换,防止误用旧下标)
+    /// The index instance the indices in `results` belong to (rebuilds swap the
+    /// instance; this prevents stale indices from being misapplied)
     private var displayIndex: FileIndex?
     private var lastSearchMutations: UInt64 = 0
     private var needsRefreshOnShow = false
@@ -73,19 +74,19 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
         runSearch()
     }
 
-    // MARK: - UI 构建
+    // MARK: - UI construction
 
     private func buildUI() {
         guard let content = window?.contentView else { return }
 
-        // 搜索框
+        // Search field
         searchField.translatesAutoresizingMaskIntoConstraints = false
         searchField.placeholderString = S.searchPlaceholder
         searchField.delegate = self
         searchField.sendsWholeSearchString = false
         searchField.font = NSFont.systemFont(ofSize: 15)
 
-        // 类型筛选
+        // Type filter
         filterPopup.translatesAutoresizingMaskIntoConstraints = false
         for f in TypeFilter.allCases {
             filterPopup.addItem(withTitle: f.displayName)
@@ -94,7 +95,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
         filterPopup.target = self
         filterPopup.action = #selector(filterChanged)
 
-        // FDA 横幅
+        // Full Disk Access banner
         fdaBanner.translatesAutoresizingMaskIntoConstraints = false
         fdaBanner.wantsLayer = true
         fdaBanner.layer?.backgroundColor = NSColor.systemYellow.withAlphaComponent(0.18).cgColor
@@ -117,7 +118,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
         ])
         fdaBanner.isHidden = AppState.hasFullDiskAccess()
 
-        // 表格列
+        // Table columns
         func makeColumn(_ id: String, _ title: String, _ width: CGFloat, sortable: Bool = true) -> NSTableColumn {
             let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
             col.title = title
@@ -151,7 +152,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = true
 
-        // 状态栏
+        // Status bar
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
         statusLabel.font = NSFont.systemFont(ofSize: 11)
         statusLabel.textColor = .secondaryLabelColor
@@ -210,7 +211,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
         tableView.menu = menu
     }
 
-    /// 语言切换后即时刷新所有可见文案
+    /// Refresh all visible copy immediately after a language switch
     func applyLanguage() {
         searchField.placeholderString = S.searchPlaceholder
         fdaLabel.stringValue = S.fdaBanner
@@ -240,7 +241,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
             self.scanTimer?.invalidate()
             self.scanTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
                 self?.updateStatusScanning()
-                self?.runSearch()   // 扫描期间实时刷新结果
+                self?.runSearch()   // refresh results live while scanning
             }
         }
         nc.addObserver(forName: .telIndexFinished, object: nil, queue: .main) { [weak self] _ in
@@ -256,7 +257,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
         }
     }
 
-    // MARK: - 搜索
+    // MARK: - Searching
 
     var currentOptions: GlobalSearchOptions {
         GlobalSearchOptions(matchCase: Prefs.matchCase, wholeWord: Prefs.wholeWord,
@@ -275,7 +276,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
                             filter: currentFilter, sortKey: sortKey, ascending: sortAscending) {
             [weak self] snap, results, stats in
             guard let self else { return }
-            // 保留选中项(仅限同一索引实例,下标才可比)
+            // Preserve the selection (indices are only comparable within the same index instance)
             var selectedIds: Set<Int32> = []
             if self.displayIndex === searchIndex {
                 selectedIds = Set(self.tableView.selectedRowIndexes.compactMap {
@@ -298,7 +299,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
         }
     }
 
-    /// 索引有增量变更时刷新当前搜索(窗口不可见则推迟到下次显示)
+    /// Refresh the current search when the index changes incrementally
+    /// (deferred to the next show if the window is hidden)
     private func indexChanged() {
         guard AppState.shared.index.snapshot().mutations != lastSearchMutations else { return }
         if window?.isVisible == true {
@@ -354,7 +356,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
         statusLabel.stringValue = s
     }
 
-    // MARK: - 表格数据源
+    // MARK: - Table data source
 
     func numberOfRows(in tableView: NSTableView) -> Int { results.count }
 
@@ -455,7 +457,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
         return img
     }
 
-    // MARK: - 选中项路径
+    // MARK: - Selection paths
 
     private func selectedPaths() -> [String] {
         guard let snap = snap else { return [] }
@@ -467,7 +469,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
         return rows.compactMap { $0 < results.count ? snap.pathString(of: results[$0]) : nil }
     }
 
-    // MARK: - 动作
+    // MARK: - Actions
 
     @objc func openSelection(_ sender: Any?) {
         for p in selectedPaths() {
@@ -526,13 +528,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
         for (idx, path) in entries {
             do {
                 try FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)
-                // 立即从索引移除,不等 FSEvents 异步对账
+                // Remove from the index immediately instead of waiting for the
+                // asynchronous FSEvents reconciliation
                 liveIndex.markDeadSubtree(idx)
             } catch {
                 failed += 1
             }
         }
-        runSearch()   // 结果列表即时消失
+        runSearch()   // the result list updates instantly
         if failed > 0 {
             let fa = NSAlert()
             fa.alertStyle = .warning
@@ -552,7 +555,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
         }
     }
 
-    // MARK: - 导出
+    // MARK: - Export
 
     @objc func exportResults(_ sender: Any?) {
         guard let snap = snap else { return }
@@ -578,7 +581,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
         try? out.write(to: url, atomically: true, encoding: .utf8)
     }
 
-    // MARK: - 统计
+    // MARK: - Statistics
 
     @objc func showStatistics(_ sender: Any?) {
         let s = AppState.shared.index.snapshot()
@@ -594,26 +597,27 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
         alert.runModal()
     }
 
-    // MARK: - 隐藏/呼出(保持索引常驻,同 Everything)
+    // MARK: - Hide/summon (the index stays resident, like Everything)
 
     private var wasFullScreen = false
     private var hideAfterExitFullScreen = false
 
-    /// 隐藏窗口。全屏时必须先退出全屏再隐藏,否则会留下空的全屏 Space(黑屏);
-    /// 同时记住全屏状态,下次呼出时恢复。
+    /// Hide the window. In fullscreen we must exit fullscreen first, otherwise
+    /// an empty fullscreen Space is left behind (black screen); the fullscreen
+    /// state is remembered and restored on the next summon.
     func hideToBackground() {
         guard let w = window else { return }
         if w.styleMask.contains(.fullScreen) {
             wasFullScreen = true
             hideAfterExitFullScreen = true
-            w.toggleFullScreen(nil)   // 退出动画结束后在 windowDidExitFullScreen 里隐藏
+            w.toggleFullScreen(nil)   // hidden in windowDidExitFullScreen once the exit animation ends
         } else {
             wasFullScreen = false
             w.orderOut(nil)
         }
     }
 
-    /// 呼出窗口,并恢复隐藏前的全屏/窗口状态
+    /// Summon the window, restoring the fullscreen/windowed state it had before hiding
     func present() {
         showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -632,6 +636,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate,
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         hideToBackground()
-        return false   // 隐藏而非退出
+        return false   // hide instead of quitting
     }
 }

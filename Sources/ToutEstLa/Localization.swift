@@ -4,7 +4,7 @@ extension Notification.Name {
     static let telLanguageChanged = Notification.Name("telLanguageChanged")
 }
 
-/// 语言偏好:跟随系统(默认)/ 简体中文 / English
+/// Language preference: follow the system (default) / Simplified Chinese / English
 enum AppLanguage: String, CaseIterable {
     case system
     case zhHans = "zh-Hans"
@@ -17,10 +17,10 @@ enum L10n {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "appLanguage") }
     }
 
-    /// 当前生效的字符串表
+    /// The string table currently in effect
     private(set) static var current: Strings = resolve()
 
-    /// 仅简体中文系统默认中文,其余一律英文
+    /// Only Simplified Chinese systems default to Chinese; everything else gets English
     static func resolve() -> Strings {
         switch preference {
         case .zhHans: return .zh
@@ -38,11 +38,11 @@ enum L10n {
     }
 }
 
-/// 全局字符串访问:`S.xxx`
+/// Global string access: `S.xxx`
 var S: Strings { L10n.current }
 
 struct Strings {
-    // 主窗口
+    // Main window
     let searchPlaceholder: String
     let filterNames: [TypeFilter: String]
     let colName: String
@@ -51,13 +51,13 @@ struct Strings {
     let colDate: String
     let fdaBanner: String
     let fdaOpenSettings: String
-    let statusIndexing: (String) -> String            // 已收录 N 项
-    let statusObjects: (String) -> String             // N 个对象
-    let statusMatched: (String, String) -> String     // 匹配 N 项,用时 X 毫秒
-    let statusItems: (String) -> String               // N 项
-    let statusIndexTime: (String) -> String           // 索引耗时 N 秒
+    let statusIndexing: (String) -> String            // N items collected so far
+    let statusObjects: (String) -> String             // N objects
+    let statusMatched: (String, String) -> String     // N matches in X ms
+    let statusItems: (String) -> String               // N items
+    let statusIndexTime: (String) -> String           // indexed in N s
 
-    // 右键菜单 / 文件操作
+    // Context menu / file actions
     let open: String
     let revealInFinder: String
     let copy: String
@@ -71,13 +71,13 @@ struct Strings {
     let trashFailedTitle: String
     let trashFailedMessage: (Int) -> String
 
-    // 导出 / 统计
+    // Export / statistics
     let exportDefaultName: String
     let exportCSVHeader: String
     let statsTitle: String
     let statsBody: (String, String, String, String) -> String
 
-    // 菜单栏
+    // Menu bar
     let menuAbout: String
     let menuSettings: String
     let menuHide: String
@@ -104,7 +104,7 @@ struct Strings {
     let menuHelp: String
     let menuSyntaxHelp: String
 
-    // 设置窗口
+    // Settings window
     let prefsTitle: String
     let prefsLanguage: String
     let prefsLangSystem: String
@@ -117,15 +117,15 @@ struct Strings {
     let prefsNote: String
     let prefsPathColumn: String
 
-    // 帮助窗口
+    // Help window
     let helpTitle: String
     let helpText: String
 
-    // 关于面板
+    // About panel
     let aboutTagline: String
     let aboutCopyright: String
 
-    // MARK: - 简体中文
+    // MARK: - Simplified Chinese
 
     static let zh = Strings(
         searchPlaceholder: "搜索全部文件与文件夹(支持 Everything 语法)",

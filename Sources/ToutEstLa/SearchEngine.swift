@@ -1,8 +1,9 @@
 import Foundation
 
-// MARK: - 字节级工具
+// MARK: - Byte-level utilities
 
-/// 在 hay 中查找 needle,返回起始偏移;找不到返回 -1。memchr 定位首字节 + memcmp 验证。
+/// Find needle in hay, returning the start offset or -1. memchr locates the
+/// first byte, memcmp verifies the rest.
 @inline(__always)
 func findSub(_ hay: UnsafePointer<UInt8>, _ hayLen: Int, _ needle: UnsafePointer<UInt8>, _ nLen: Int, from: Int = 0) -> Int {
     if nLen == 0 { return 0 }
@@ -24,7 +25,7 @@ private func isWordByte(_ b: UInt8) -> Bool {
     return (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 95 || b >= 0x80
 }
 
-/// 子串匹配 + 可选全字校验
+/// Substring match with optional whole-word verification
 func containsSub(_ hay: UnsafePointer<UInt8>, _ hayLen: Int, _ needle: [UInt8], wholeWord: Bool) -> Bool {
     return needle.withUnsafeBufferPointer { nb -> Bool in
         guard let np = nb.baseAddress else { return true }
@@ -41,7 +42,7 @@ func containsSub(_ hay: UnsafePointer<UInt8>, _ hayLen: Int, _ needle: [UInt8], 
     }
 }
 
-/// 通配符匹配(* ?),对整个名字锚定(Everything 语义)
+/// Wildcard match (* ?), anchored to the whole name (Everything semantics)
 func globMatch(_ hay: UnsafePointer<UInt8>, _ hayLen: Int, _ pattern: [UInt8]) -> Bool {
     return pattern.withUnsafeBufferPointer { pb -> Bool in
         guard let pat = pb.baseAddress else { return hayLen == 0 }
@@ -64,9 +65,9 @@ func globMatch(_ hay: UnsafePointer<UInt8>, _ hayLen: Int, _ pattern: [UInt8]) -
     }
 }
 
-// MARK: - 词项求值
+// MARK: - Term evaluation
 
-/// 每个条目求值时的懒缓存(路径/名字字符串只算一次)
+/// Per-entry lazy cache used during evaluation (path/name strings are computed once)
 final class EvalScratch {
     var idx: Int32 = -1
     var lowerPath: [UInt8]? = nil
@@ -121,7 +122,7 @@ extension CompiledTerm {
     }
 
     private func matchText(_ idx: Int32, _ snap: IndexSnapshot, _ scratch: EvalScratch) -> Bool {
-        // 正则
+        // Regular expression
         if let re = regex {
             let subject: String
             if matchPath {
@@ -180,7 +181,7 @@ extension QNode {
     }
 }
 
-// MARK: - 排序
+// MARK: - Sorting
 
 enum SortKey: String {
     case name, path, size, mtime
@@ -216,7 +217,8 @@ func sortResults(_ results: [Int32], snap: IndexSnapshot, key: SortKey, ascendin
             return a < b
         }
     case .path:
-        // 需要物化路径;结果集很大时代价较高,但保持正确性
+        // Requires materializing paths; expensive for very large result sets,
+        // but keeps ordering correct
         let paths = arr.map { snap.pathString(of: $0) }
         var order = Array(arr.indices)
         order.sort { x, y in
@@ -229,7 +231,7 @@ func sortResults(_ results: [Int32], snap: IndexSnapshot, key: SortKey, ascendin
     return arr
 }
 
-// MARK: - 搜索引擎
+// MARK: - Search engine
 
 struct SearchStats {
     var resultCount = 0
@@ -252,7 +254,8 @@ final class SearchEngine {
         return g == generation
     }
 
-    /// 异步搜索;完成回调在主线程,若期间有新搜索则本次静默丢弃
+    /// Asynchronous search; the completion runs on the main thread, and the run
+    /// is silently discarded if a newer search started meanwhile
     func search(index: FileIndex, text: String, options: GlobalSearchOptions,
                 filter: TypeFilter, sortKey: SortKey, ascending: Bool,
                 completion: @escaping (IndexSnapshot, [Int32], SearchStats) -> Void) {
@@ -278,14 +281,17 @@ final class SearchEngine {
         }
     }
 
-    // MARK: 快速路径:从查询中提取一个必要的字面子串,直接对文件名 blob 整体扫描
-    // (Everything 同款策略:memchr 扫 40MB 连续内存 ≫ 逐条目匹配)
+    // MARK: Fast path: extract one required literal substring from the query and
+    // scan the whole name blob directly (the same strategy Everything uses —
+    // memchr over 40 MB of contiguous memory beats per-entry matching)
 
-    /// 从顶层 AND 的必要文本词中选出最长字面 needle;通配符词取其最长字面段
+    /// Pick the longest literal needle among the required text terms of the
+    /// top-level AND; wildcard terms contribute their longest literal run
     static func extractScanNeedle(_ node: QNode) -> (needle: [UInt8], useOrig: Bool)? {
         var best: ([UInt8], Bool)? = nil
         func consider(_ t: CompiledTerm) {
-            // 单扩展名过滤等价于子串 ".ext",同样可走 blob 快扫
+            // A single-extension filter is equivalent to the substring ".ext",
+            // so it can ride the blob fast-scan too
             if case .ext(let list) = t.kind, list.count == 1, list[0].count >= 2 {
                 let needle = [UInt8(ascii: ".")] + list[0]
                 if best == nil || needle.count > best!.0.count { best = (needle, false) }
@@ -294,7 +300,7 @@ final class SearchEngine {
             guard case .text = t.kind, t.regex == nil, !t.matchPath else { return }
             var needle = t.matchCase ? t.needleOrig : t.needleLower
             if t.isGlob {
-                // 取 * ? 之间最长的字面段
+                // Longest literal run between * and ?
                 var bestRun: [UInt8] = []
                 var run: [UInt8] = []
                 for b in needle {
@@ -320,7 +326,8 @@ final class SearchEngine {
         return best
     }
 
-    /// blob 整扫:memchr 找 needle 的所有出现 → 映射回所在条目 → 完整谓词复核
+    /// Whole-blob scan: memchr every occurrence of needle → map back to the
+    /// containing entry → re-verify with the full predicate
     static func blobScanExecute(_ node: QNode, snap: IndexSnapshot,
                                 needle: [UInt8], useOrig: Bool,
                                 isCurrent: () -> Bool) -> [Int32] {
@@ -350,18 +357,19 @@ final class SearchEngine {
                         while pos < chunkEnd {
                             let hit = findSub(base, chunkEnd, np, nLen, from: pos)
                             if hit < 0 { break }
-                            // 定位命中所在条目(偏移递增,游标只前进)
+                            // Locate the entry containing the hit (offsets are
+                            // ascending; the cursor only moves forward)
                             while Int(offs[entry + 1]) <= hit { entry += 1 }
                             if hit + nLen <= Int(offs[entry + 1]) {
-                                // 完整落在一个名字内 → 复核完整谓词
+                                // Fully inside one name → re-verify the full predicate
                                 if snap.flags[entry] & deadOrRoot == 0 {
                                     let idx = Int32(entry)
                                     scratch.reset(idx)
                                     if node.matches(idx, snap, scratch) { out.append(idx) }
                                 }
-                                pos = Int(offs[entry + 1])   // 跳到下一个名字
+                                pos = Int(offs[entry + 1])   // jump to the next name
                             } else {
-                                pos = hit + 1                 // 跨名字边界的伪命中
+                                pos = hit + 1                 // false hit spanning a name boundary
                             }
                         }
                     }
@@ -377,7 +385,7 @@ final class SearchEngine {
         return results
     }
 
-    /// 同步执行(自测用)
+    /// Synchronous execution (used by the self-test)
     static func executeQuery(_ node: QNode, snap: IndexSnapshot, isCurrent: () -> Bool = { true }) -> [Int32] {
         let n = snap.count
         guard n > 0 else { return [] }
@@ -388,7 +396,6 @@ final class SearchEngine {
         let chunks = (n + chunkSize - 1) / chunkSize
         var buffers = [[Int32]](repeating: [], count: chunks)
 
-        // 简单查询走快速路径判断
         buffers.withUnsafeMutableBufferPointer { bufPtr in
             DispatchQueue.concurrentPerform(iterations: chunks) { ci in
                 guard isCurrent() else { return }

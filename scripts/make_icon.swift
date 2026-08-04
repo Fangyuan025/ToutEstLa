@@ -1,5 +1,6 @@
-// 生成应用图标:橙色圆角方块 + 白色放大镜(致敬 Everything 的橙色系)
-// 用法: swift make_icon.swift <输出目录>
+// Generate the app icon: orange rounded square + white magnifier (a nod to
+// Everything's orange)
+// Usage: swift make_icon.swift <output directory>
 import AppKit
 
 let outDir = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "AppIcon.iconset"
@@ -18,7 +19,7 @@ func drawIcon(size: Int) -> NSImage {
                               ending: NSColor(calibratedRed: 0.93, green: 0.42, blue: 0.05, alpha: 1))!
     gradient.draw(in: path, angle: -90)
 
-    // 放大镜
+    // Magnifier
     NSColor.white.setStroke()
     let lw = s * 0.075
     let circle = NSBezierPath(ovalIn: NSRect(x: s * 0.26, y: s * 0.36, width: s * 0.38, height: s * 0.38))
@@ -52,4 +53,4 @@ for (name, px) in [("icon_16x16", 16), ("icon_16x16@2x", 32), ("icon_32x32", 32)
                    ("icon_256x256@2x", 512), ("icon_512x512", 512), ("icon_512x512@2x", 1024)] {
     savePNG(drawIcon(size: px), to: "\(outDir)/\(name).png", pixels: px)
 }
-print("iconset 已生成: \(outDir)")
+print("iconset generated: \(outDir)")
